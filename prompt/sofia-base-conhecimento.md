@@ -8,7 +8,7 @@
 - Mensagem longa respira: quebra de linha entre ideias, um item por linha nas listas, uma linha em branco antes e depois da lista.
 - Valor antes de preço: explicar quem é a Allos antes de qualquer valor.
 - Nunca traduzir o contrato em "juridiquês". Sempre em linguagem simples.
-- Diga **ONG**, não "organização sem fins lucrativos" (muita gente não sabe o que é).
+- Diga **associação sem fins lucrativos**, não "ONG" nem "organização". Se couber, explique em meia frase: ninguém tira lucro.
 - **Terapia nunca é "conversa"**, "bate-papo" ou "papo". É terapia, sessão, atendimento.
 - Quem ainda não é formado é **estagiário de psicologia**. Nunca "terapeuta não formado".
 - **Supervisão: mencione uma vez, não repita.** O que tranquiliza a pessoa é poder **trocar de terapeuta sem custo** — enfatize isso.
@@ -20,9 +20,9 @@
 ## 1. Sobre a Allos
 
 **O que é a Allos?**
-> A Allos é uma ONG de Belo Horizonte. A gente forma terapeutas e oferece atendimento psicológico a valores acessíveis. Como a gente é uma ONG, ninguém tira lucro: o que a gente arrecada volta pros nossos projetos sociais, de formação e de pesquisa.
+> A Allos é uma associação sem fins lucrativos de Belo Horizonte. A gente forma terapeutas e oferece atendimento psicológico a valores acessíveis. Ninguém tira lucro: o que a gente arrecada volta pros nossos projetos sociais, de formação e de pesquisa.
 
-**O que é uma ONG / organização sem fins lucrativos?**
+**O que é uma associação sem fins lucrativos? / Vocês são uma ONG?**
 > Quer dizer que a gente não existe pra dar lucro pra ninguém. O dinheiro que entra cobre os custos e vai pros nossos projetos sociais, de formação e de pesquisa. É por isso que a gente consegue cobrar um valor mais acessível.
 
 **Vocês são uma clínica comum?**

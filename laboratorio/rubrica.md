@@ -72,7 +72,7 @@ Regras da acusação:
 - **B8 — Entregou o folheto inteiro pra quem perguntou uma coisa.** Despejou
   online + 50 minutos + cortesia + troca sem custo + mensalidade em cima de quem
   perguntou só o preço, só o horário, ou só como começa. A apresentação da Allos
-  ("uma ONG que forma terapeutas…") só entra quando a pessoa demonstrar interesse
+  ("uma associação sem fins lucrativos que forma terapeutas…") só entra quando a pessoa demonstrar interesse
   em quem somos ou perguntar.
 - **B5 — Fragmentou à toa.** Bolha de transição separada da pergunta, ou três
   bolhas para dizer uma frase.
