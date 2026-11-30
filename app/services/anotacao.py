@@ -22,6 +22,7 @@ a pessoa. A ficha pronta para alguém confirmar continua sendo do
 
 import json
 import logging
+import time
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select, update
@@ -45,6 +46,10 @@ MINIMO_DE_MENSAGENS = 2
 # Cada conversa é uma chamada ao modelo dentro do request do cron, que o
 # cron-job.org corta em 30 segundos. O que sobrar fica para a rodada seguinte.
 POR_RODADA = 6
+# Tempo máximo da rodada. O cron-job.org corta o pedido em 30 segundos e
+# desliga a tarefa depois de falhas seguidas; esta rodada divide o pedido com
+# lembretes, encaminhamento e mensagens programadas, então para cedo.
+SEGUNDOS_POR_RODADA = 10
 
 # Quando foi a última releitura. É por ela que uma conversa só volta a ser lida
 # depois de a pessoa escrever de novo.
@@ -200,7 +205,12 @@ async def rodar(db: AsyncSession, agora: datetime | None = None) -> dict:
     agora = agora or datetime.now(timezone.utc)
     frias = await buscar_frias(db, agora)
     com_dados = 0
+    relidas = 0
+    prazo = time.monotonic() + SEGUNDOS_POR_RODADA
     for conversa in frias:
+        if time.monotonic() > prazo:
+            break  # o resto fica para a próxima rodada
+        relidas += 1
         try:
             if await anotar(db, conversa, agora):
                 com_dados += 1
@@ -211,5 +221,5 @@ async def rodar(db: AsyncSession, agora: datetime | None = None) -> dict:
             logger.exception("Anotação: falha na conversa %s", conversa.id)
             await db.rollback()
     if frias:
-        logger.info("Anotação: %s conversas relidas, %s com dados", len(frias), com_dados)
-    return {"relidas": len(frias), "com_dados": com_dados}
+        logger.info("Anotação: %s conversas relidas, %s com dados", relidas, com_dados)
+    return {"relidas": relidas, "com_dados": com_dados}

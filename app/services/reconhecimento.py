@@ -23,8 +23,9 @@ de nascimento, endereço ou nome de terapeuta antes de a pessoa confirmar.
 
 **Por que a confirmação liga a conversa com cuidado.** `paciente_hamilton_id`
 preenchido é o que a cobrança automática procura. Quem já está em atendimento
-não pode receber a cobrança de "primeira mensalidade": a confirmação marca a
-cobrança como resolvida para todo mundo que não está aguardando início. E
+não pode receber a cobrança de "primeira mensalidade", e de quem ainda aguarda
+início a Sofia não sabe o valor combinado nem se é parceria: a confirmação
+marca a cobrança como resolvida para todo reconhecido. E
 `cadastrado_em` fica vazio de propósito: é ele que dispara a pesquisa de entrada
 e o pedido de encaminhamento, e nenhum dos dois cabe a quem já era paciente.
 """
@@ -285,8 +286,12 @@ async def confirmar(db: AsyncSession, conversa: Conversa, argumentos: dict) -> d
         CHAVE_RECONHECIDO: True,
         cadastro.CHAVE_CADASTRO_NOVO: False,
     }
-    # Quem já começou (ou já terminou) não recebe a cobrança de entrada.
-    if status != "AGUARDANDO_INICIO" and conversa.cobranca_resolvida_em is None:
+    # Ninguém reconhecido entra na cobrança automática, nem quem ainda aguarda a
+    # primeira sessão. A Sofia não fez este cadastro e não sabe o combinado: a
+    # ficha pode ser de parceria (R$ 0) ou ter outro valor, e a cobrança lê isso
+    # dos dados da conversa, que aqui estão vazios. Cobrar convênio seria pior
+    # do que deixar a cobrança com a equipe.
+    if conversa.cobranca_resolvida_em is None:
         conversa.cobranca_resolvida_em = datetime.now(timezone.utc)
     await db.flush()
     logger.info("Conversa %s ligada à ficha %s do Hamilton (reconhecida pelo telefone)", conversa.id, pid)

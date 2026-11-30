@@ -97,13 +97,14 @@ async def test_confirmar_liga_a_ficha_sem_cobrar_nem_reabrir_pesquisa(session):
 
 
 @pytest.mark.asyncio
-async def test_aguardando_inicio_continua_elegivel_para_a_cobranca(session):
+async def test_quem_aguarda_inicio_tambem_fica_fora_da_cobranca_automatica(session):
     c = await _conversa(session)
     ctx, _ = _hamilton({"31980530059": [{**ANA, "status_atendimento": "AGUARDANDO_INICIO"}]})
     with ctx:
         await reconhecimento.conferir(session, c)
     await reconhecimento.confirmar(session, c, {"paciente_id": 12})
-    assert c.cobranca_resolvida_em is None
+    # A ficha pode ser de parceria ou ter outro valor, e a Sofia não sabe.
+    assert c.cobranca_resolvida_em is not None
 
 
 @pytest.mark.asyncio

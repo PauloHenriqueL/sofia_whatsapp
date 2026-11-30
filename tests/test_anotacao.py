@@ -178,3 +178,15 @@ class TestRodada:
             assert await anotacao.rodar(session, AGORA) == {"relidas": 1, "com_dados": 0}
         assert anotacao.CHAVE_ANOTADO not in (c.dados_coletados or {})
         assert [x.id for x in await anotacao.buscar_frias(session, AGORA)] == [c.id]
+
+
+class TestTempoDaRodada:
+    @pytest.mark.asyncio
+    async def test_para_quando_o_tempo_acaba_e_deixa_o_resto_para_depois(self, session):
+        for i in range(4):
+            await _conversa(session, numero_whatsapp=f"55319000002{i:02d}")
+        with patch.object(llm_client, "get_llm_client", return_value=_llm("{}")), patch.object(
+            anotacao, "SEGUNDOS_POR_RODADA", -1
+        ):
+            assert await anotacao.rodar(session, AGORA) == {"relidas": 0, "com_dados": 0}
+        assert len(await anotacao.buscar_frias(session, AGORA)) == 4

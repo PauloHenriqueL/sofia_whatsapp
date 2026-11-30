@@ -74,8 +74,8 @@ falta é **merjar, migrar e ligar** — nenhuma delas exige código novo na Sofi
   primeiro nome e situação) e, no turno seguinte, **o código lê a resposta** numa chamada
   curta e liga a conversa à ficha. Não é ferramenta do modelo: no laboratório ele ouvia
   "sim" e não chamava. 🔴 Ligar a ficha preenche `paciente_hamilton_id`, que é o que a
-  cobrança procura: quem não está `AGUARDANDO_INICIO` sai com `cobranca_resolvida_em`
-  preenchido, e `cadastrado_em` fica vazio para não abrir pesquisa de entrada nem pedido
+  cobrança procura: todo reconhecido sai com `cobranca_resolvida_em` preenchido (a Sofia
+  não sabe o valor combinado nem se é parceria), e `cadastrado_em` fica vazio para não abrir pesquisa de entrada nem pedido
   de encaminhamento. Reconhecido não conta como pessoa nova nos Resultados.
   `laboratorio/personas-reconhecimento/` usa `fichas_no_hamilton` na persona.
 - **A pesquisa de encerramento JÁ pergunta as quatro notas do ORS** (bloco 2 de
