@@ -1,6 +1,6 @@
 """Sanitização da fala do bot antes de ir pro paciente (rede de proteção).
 
-Por que isto existe (P0 do docs/demandas/99-backlog-entregue.md): o modelo tem dois canais de saída,
+Por que isto existe (P0 do docs/historico/99-backlog-entregue.md): o modelo tem dois canais de saída,
 `tool_calls` (estruturado) e `content` (a fala). Ele pode errar o canal. Em beta
 fechado (dados fictícios) a Sofia mandou pro WhatsApp o JSON do
 `cadastrar_paciente` (nome, nascimento, endereço) e, noutra vez, lixo de template

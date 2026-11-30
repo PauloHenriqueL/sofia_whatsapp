@@ -1,7 +1,7 @@
 # Situação: o valor pesa (rascunho v3)
 
 > RASCUNHO em discussão. Substitui "Quando o valor pesa" em
-> `prompt/sofia_v01.txt` (linhas 563 a 577). No Parlant, a ferramenta
+> `prompt/roteiro.txt` (linhas 563 a 577). No Parlant, a ferramenta
 > `oferecer_desconto` fica presa a esta situação: fora dela, o modelo nem a vê.
 >
 > **Decisão do Victor (29/11):** a conversa é privada, não propaganda. A Sofia

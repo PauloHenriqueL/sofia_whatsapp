@@ -1,7 +1,7 @@
 # Procedimento: quem procura terapia (rascunho v4)
 
 > RASCUNHO em discussão. A app ainda não lê este arquivo. Substitui, em
-> `prompt/sofia_v01.txt`, as Fases 0, 1 e 2, a Confirmação, o Handoff e a seção
+> `prompt/roteiro.txt`, as Fases 0, 1 e 2, a Confirmação, o Handoff e a seção
 > do cadastro (linhas 118 a 394).
 >
 > No Parlant isto é uma `policy` em forma de procedimento, com a ferramenta

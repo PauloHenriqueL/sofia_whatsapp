@@ -1,6 +1,6 @@
 # Situação: sinal de risco de vida (rascunho v1)
 
-> RASCUNHO em discussão. Substitui a seção "Crise" de `prompt/sofia_v01.txt`
+> RASCUNHO em discussão. Substitui a seção "Crise" de `prompt/roteiro.txt`
 > (linhas 511 a 529). No Parlant esta regra tem prioridade sobre todas as outras:
 > enquanto ela vale, o procedimento de venda sai de cena.
 >

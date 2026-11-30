@@ -1,6 +1,6 @@
 # Situação: a conversa volta depois de uma pausa (rascunho v1)
 
-> RASCUNHO em discussão. Substitui três seções de `prompt/sofia_v01.txt`:
+> RASCUNHO em discussão. Substitui três seções de `prompt/roteiro.txt`:
 > "Quando a pessoa volta depois do seu chamado", "Retomada depois da
 > coordenadora" e "Depois do encaminhamento" (linhas 398 a 433).
 >

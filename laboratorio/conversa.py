@@ -282,7 +282,7 @@ def main() -> None:
         "--roteiro",
         choices=("atual", "catalogo"),
         default="atual",
-        help="'atual' usa prompt/sofia_v01.txt; 'catalogo' monta prompt/catalogo/",
+        help="'atual' usa prompt/roteiro.txt; 'catalogo' monta prompt/catalogo/",
     )
     args = p.parse_args()
 

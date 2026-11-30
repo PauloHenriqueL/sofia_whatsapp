@@ -114,6 +114,6 @@ async def test_funil_conta_acumulado_e_onde_pararam(session):
 
 def test_o_roteiro_ainda_escreve_os_marcadores():
     """Se o roteiro parar de usar estas expressões, a etapa para de ser lida."""
-    roteiro = Path("prompt/sofia_v01.txt").read_text(encoding="utf-8").lower()
+    roteiro = Path("prompt/roteiro.txt").read_text(encoding="utf-8").lower()
     for expressoes in etapa.MARCADORES.values():
         assert any(e in roteiro for e in expressoes), expressoes

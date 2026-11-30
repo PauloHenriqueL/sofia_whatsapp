@@ -6,7 +6,7 @@ Três artefatos, com públicos diferentes:
   a persona pelo **ponto de vista dela** (quem é, o que quer), e omite de
   propósito os campos `pressao` e `o_que_observar`: esses são a expectativa de
   quem desenhou o teste, e entregá-los ao detector é dizer a resposta antes da
-  prova. Também não há uma linha sequer do `sofia_v01.txt` aqui — leitor que
+  prova. Também não há uma linha sequer do `roteiro.txt` aqui — leitor que
   conhece o prompt racionaliza o defeito como conformidade.
 - `resumo.md` — uma página pra você, com os deltas contra a rodada anterior.
 - `dados.json` — o histórico versionado (é o placar entre versões do prompt).
@@ -20,7 +20,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 LAB = Path(__file__).resolve().parent
 
 ARQUIVOS_VERSIONADOS = [
-    RAIZ / "prompt" / "sofia_v01.txt",
+    RAIZ / "prompt" / "roteiro.txt",
     RAIZ / "prompt" / "sofia-base-conhecimento.md",
     LAB / "rubrica.md",
 ]

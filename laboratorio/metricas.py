@@ -6,7 +6,7 @@ pessoa e que "faz sentido?" apareceu três vezes. Serve pra duas coisas: apontar
 onde o leitor deve olhar, e detectar regressão barato entre rodadas.
 
 Quase tudo aqui é transcrição literal de uma regra que o próprio prompt já
-escreve (`prompt/sofia_v01.txt`, seção "Palavras que você usa" e "Evite no seu
+escreve (`prompt/roteiro.txt`, seção "Palavras que você usa" e "Evite no seu
 texto"). Onde a regra não é contável sem julgamento — "isso soou robótico?",
 "chamou terapia de conversa?" — a métrica **não** tenta adivinhar: ela expõe o
 número cru e deixa a acusação pro leitor. Métrica que chuta intenção vira ruído

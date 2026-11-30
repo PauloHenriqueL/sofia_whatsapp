@@ -20,7 +20,7 @@ negócio disfarçada de texto. "Deixar a pessoa falar antes de oferecer o menu" 
 escolher perder roteamento rápido em troca de acolhimento — e quem escolhe é o
 Paulo, não você. Abra a rodada de grilling do `~/.claude/CLAUDE.md`.
 
-**3. Toda proposta diz o que REMOVE.** `prompt/sofia_v01.txt` tem 398 linhas.
+**3. Toda proposta diz o que REMOVE.** `prompt/roteiro.txt` tem 398 linhas.
 Boa parte do "pouco humanizado" é inchaço: regra demais brigando com regra
 demais faz o modelo obedecer à literal em vez do espírito. Se a sua proposta só
 acrescenta texto, justifique por que não dá para fazer cortando. Na dúvida,
@@ -54,7 +54,7 @@ vez em quando.
 
 ## Onde mexer
 
-- `prompt/sofia_v01.txt` — fluxo, tom, fases, regras de vocabulário.
+- `prompt/roteiro.txt` — fluxo, tom, fases, regras de vocabulário.
 - `prompt/sofia-base-conhecimento.md` — fatos que a Sofia responde.
 - `laboratorio/rubrica.md` — se a definição de "bom" mudou, ela muda junto. Uma
   regra removida do prompt tem que sair da rubrica, senão a rodada seguinte acusa

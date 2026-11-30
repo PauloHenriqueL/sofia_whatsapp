@@ -27,7 +27,7 @@ ao ar** — falta rodar migrations e configurar um cron.
    **porquês não óbvios**. É o documento mais importante do repo.
 
 **Próxima demanda:** modelo da tabela de avaliação + Stripe/Pix. Detalhes em
-[`docs/demandas/01-EM-ANDAMENTO.md`](docs/demandas/01-EM-ANDAMENTO.md).
+[`docs/historico/01-EM-ANDAMENTO.md`](docs/historico/01-EM-ANDAMENTO.md).
 
 > Este repo é a **Sofia**. Ela conversa com o **Hamilton** (`../hamilton-api`,
 > Django), o sistema clínico onde o paciente vira registro. Parte do trabalho
@@ -173,7 +173,7 @@ Variáveis de ambiente no dashboard do Render (todas as vars do `.env.example`).
 - 21 testes passando nesse passo.
 
 **Passo 4 — OpenAI**
-- [`app/services/llm_client.py`](app/services/llm_client.py): interface `LLMClient` (abstrata, trocável) + `OpenAIClient` async. System prompt versionado em [`prompt/sofia_v01.txt`](prompt/sofia_v01.txt).
+- [`app/services/llm_client.py`](app/services/llm_client.py): interface `LLMClient` (abstrata, trocável) + `OpenAIClient` async. System prompt versionado em [`prompt/roteiro.txt`](prompt/roteiro.txt).
 - `conversation.carregar_historico()`: últimas 20 mensagens no formato role/content.
 - Falha do LLM degrada para uma mensagem de fallback (não derruba a conversa).
 

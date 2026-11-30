@@ -1,7 +1,7 @@
 # Situação: quem vai me atender, e por que o valor é esse (rascunho v2)
 
 > RASCUNHO em discussão. Substitui "Quando desconfiam do estagiário" em
-> `prompt/sofia_v01.txt` (linhas 542 a 559).
+> `prompt/roteiro.txt` (linhas 542 a 559).
 >
 > **Decisões do Victor (29/11)**
 > - "Clínica de formação", não "clínica-escola".

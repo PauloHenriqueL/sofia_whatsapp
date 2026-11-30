@@ -30,7 +30,7 @@ def _corpo(texto: str) -> str:
 
 
 def montar() -> str:
-    blocos = [_corpo(p.read_text(encoding="utf-8")) for p in sorted(PASTA.glob("*.md"))]
+    blocos = [_corpo(p.read_text(encoding="utf-8")) for p in sorted(PASTA.glob("[0-9]*.md"))]
     if not blocos:
         raise SystemExit(f"Nenhum bloco em {PASTA}")
     return "\n\n---\n\n".join(blocos) + "\n"
@@ -38,4 +38,4 @@ def montar() -> str:
 
 if __name__ == "__main__":
     texto = montar()
-    print(f"{len(texto)} caracteres em {len(list(PASTA.glob('*.md')))} blocos")
+    print(f"{len(texto)} caracteres em {len(list(PASTA.glob('[0-9]*.md')))} blocos")

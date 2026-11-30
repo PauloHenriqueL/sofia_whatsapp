@@ -1,7 +1,7 @@
 # Situação: passar a conversa para a coordenadora (rascunho v2)
 
 > RASCUNHO em discussão. Substitui "Quando escalar pra coordenadora" em
-> `prompt/sofia_v01.txt` (linhas 581 a 608). No Parlant, a ferramenta
+> `prompt/roteiro.txt` (linhas 581 a 608). No Parlant, a ferramenta
 > `escalar_para_thaina` fica presa a esta situação e às que a citam.
 >
 > **Decisão do Victor (29/11):** fica a regra de pedir os dados antes de passar.

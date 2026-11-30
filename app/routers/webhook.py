@@ -826,7 +826,7 @@ async def ingerir_mensagem(mensagem: dict[str, Any]) -> None:
             # Decisão do Paulo, contra a recomendação de abrir exceção pra
             # `gratuidade`/`preco`/`crise`: o caso de borda se resolve pela pessoa
             # reagir e a Sofia escalar de novo (por isso os dois modos têm a tool
-            # de escalada). Risco registrado em docs/demandas/01-EM-ANDAMENTO.md.
+            # de escalada). Risco registrado em docs/historico/01-EM-ANDAMENTO.md.
             if conversa.modo == "humano" and not (
                 pesquisa.em_pesquisa(conversa) or cobranca.em_cobranca(conversa)
             ):
@@ -1086,7 +1086,7 @@ async def _enviar_em_bolhas(
     """Quebra a resposta em bolhas curtas e envia em ordem, persistindo cada uma.
 
     Sanitiza antes de tudo: este é o único ponto por onde a fala do bot sai, então
-    é aqui que a rede de proteção fica (ver `saida.limpar` e o P0 do docs/demandas/99-backlog-entregue.md).
+    é aqui que a rede de proteção fica (ver `saida.limpar` e o P0 do docs/historico/99-backlog-entregue.md).
     Se uma bolha falhar, pára (não adianta mandar o resto fora de ordem).
 
     `botoes`: botões de resposta que acompanham a ÚLTIMA bolha, que é onde fica a

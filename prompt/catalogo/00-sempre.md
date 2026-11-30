@@ -1,7 +1,7 @@
 # Sofia: o que vale em toda conversa (rascunho v2)
 
 > RASCUNHO em discussão. A app ainda não lê este arquivo: em produção vale
-> `prompt/sofia_v01.txt`. Substitui as linhas 1 a 114 de lá.
+> `prompt/roteiro.txt`. Substitui as linhas 1 a 114 de lá.
 >
 > O que mudou da v1 para a v2, e por quê:
 > - Saiu a fórmula fixa "reconhece, responde, fecha" em toda resposta. Entrou a

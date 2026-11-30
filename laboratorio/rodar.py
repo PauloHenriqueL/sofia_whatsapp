@@ -212,7 +212,7 @@ if __name__ == "__main__":
         "--roteiro",
         choices=("atual", "catalogo"),
         default="atual",
-        help="'atual' usa prompt/sofia_v01.txt; 'catalogo' monta prompt/catalogo/",
+        help="'atual' usa prompt/roteiro.txt; 'catalogo' monta prompt/catalogo/",
     )
     p.add_argument("--turnos-max", type=int, default=25)
     p.add_argument("--concorrencia", type=int, default=4)

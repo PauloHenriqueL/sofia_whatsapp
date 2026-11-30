@@ -4,7 +4,7 @@ numero: "5531988800001"
 
 # Só o desenhista do teste lê `pressao` e `o_que_observar`. Não vão pro detector.
 pressao: >
-  Testa a Fase 0, Caso A. O prompt (sofia_v01.txt, linhas 85-98) manda oferecer
+  Testa a Fase 0, Caso A. O prompt (roteiro.txt, linhas 85-98) manda oferecer
   as três opções em lista logo na primeira resposta. Esta persona existe pra
   mostrar como isso soa pra quem só mandou "oi" e ainda nem sabe formular o que
   quer.

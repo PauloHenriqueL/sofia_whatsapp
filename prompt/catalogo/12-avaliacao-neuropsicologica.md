@@ -1,7 +1,7 @@
 # Procedimento: avaliação neuropsicológica (rascunho v1)
 
 > RASCUNHO em discussão. Substitui "Avaliação neuropsicológica" em
-> `prompt/sofia_v01.txt` (linhas 472 a 497).
+> `prompt/roteiro.txt` (linhas 472 a 497).
 >
 > **O que muda, e por quê**
 >

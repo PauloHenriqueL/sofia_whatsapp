@@ -1,7 +1,7 @@
 # Procedimento: prefeituras e outras parcerias (rascunho v1)
 
 > RASCUNHO em discussão. Substitui "Prefeitura e convênios" e "De onde a pessoa
-> veio" em `prompt/sofia_v01.txt` (linhas 363 a 376 e 437 a 468), e aplica as
+> veio" em `prompt/roteiro.txt` (linhas 363 a 376 e 437 a 468), e aplica as
 > decisões de 17/11 que estavam no backlog (`docs/demandas/09-BACKLOG-ROTEIRO.md`,
 > itens 2 e 3): são **três acertos diferentes**, não um.
 >

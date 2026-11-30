@@ -1,7 +1,7 @@
 # Situação: a pessoa hesita (rascunho v1)
 
 > RASCUNHO em discussão. Substitui "Quando a pessoa trava" e as regras de
-> insistência espalhadas em `prompt/sofia_v01.txt` (linhas 9 a 17 e 240 a 258).
+> insistência espalhadas em `prompt/roteiro.txt` (linhas 9 a 17 e 240 a 258).
 >
 > **Base**
 > - Pressão gera resistência: quem sente a liberdade ameaçada faz o contrário do

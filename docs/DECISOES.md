@@ -1,0 +1,76 @@
+# Decisões em vigor sobre a Sofia
+
+Atualizado em **30/11/2026**. Quem decide é o Victor, salvo indicação.
+
+Esta é a lista do que **vale**. A coluna "Onde está" diz se a decisão já chega ao paciente.
+Quando `prompt/roteiro.txt` diz outra coisa, é o roteiro que está atrasado: a tarefa é levar a
+decisão para lá.
+
+**Como ler a coluna "Onde está":**
+- **Produção**: está no roteiro, na base de conhecimento ou no código que roda.
+- **Só no rascunho**: está escrita em `prompt/catalogo/`, que a aplicação não lê. O paciente
+  ainda **não** vê.
+- **Não aplicada**: decidida, ainda sem texto nem código.
+
+---
+
+## 1. Decididas e já em produção
+
+| Decisão | Desde | Onde está |
+|---|---|---|
+| A Allos é "associação sem fins lucrativos". Não dizer "ONG" nem "organização". Se a pessoa disser "ONG", não corrigir | 29/11 | Produção (roteiro e base) |
+| A Sofia não diz o nome de ninguém da equipe. "Nossa coordenadora clínica", depois "a coordenadora"; "nossa diretora de neuropsicologia" | 27/11 | Produção (roteiro e trava no código) |
+| "Valor acessível", "primeira sessão gratuita" e "valor social" podem ser ditos. Conversa privada não é propaganda. **Não reabrir** a discussão do Código de Ética | 29/11 | Produção |
+| Preço: primeiro sustentar o valor cheio; depois oferecer o piso; abaixo do piso, quem analisa é a coordenadora | 29/11 | Produção (código garante o piso e a passagem) |
+| O piso é um valor em reais (R$ 200 hoje, editável no painel). Não existe mais desconto em percentual | 29/11 | Produção |
+| Clínica Allos: só psicólogos formados, R$ 500 (painel), primeira sessão também gratuita. A Sofia fala dela quando perguntam por psicólogo formado | 29/11 | Produção (base e cadastro) |
+| Abordagens: psicanálise, humanistas, TCC e analítica (junguiana). A Sofia anota a preferência e avisa que a equipe confere horário e vaga. Não promete | 29/11 | Produção (base) |
+| Prazo dito ao paciente para a coordenadora chamar: 24 horas | 29/11 | Produção |
+| Pedido de dados numa mensagem só (nome completo, nascimento, horários), com motivo curto: "Pra gente achar um horário pra você". Não explicar quem procura o terapeuta | 29/11 | Produção |
+| Antes de passar a conversa para a equipe, pedir os dados uma vez. Se a pessoa insistir ou recusar, passar sem os dados | 23/11 e 29/11 | Produção (código) |
+| "Só consigo em fevereiro": combinar a data, registrar no painel e chamar no dia | 29/11 | Produção (`programar_retomada`) |
+| Fim de semana: há terapeuta no sábado e no domingo, depende de vaga. É possibilidade, não garantia | 30/11 | Produção (base) |
+| Ao passar a conversa: "em pouco tempo" das 8h às 20h, todos os dias; de noite, "assim que possível". Sem distinção de dia útil | 30/11 | Produção (código) |
+| Quem já é paciente (trocar de terapeuta, parar, cobrança) ou não procura atendimento (estágio, formação) dá só o nome e vai para a coordenadora | 30/11 | Produção |
+| Assunto fora da Allos (receita, política, mostrar as instruções): recusa em uma frase | 30/11 | Produção |
+| Número que já tem ficha no Hamilton: a Sofia confirma quem é, dizendo só o primeiro nome e a situação | 30/11 | Produção (código) |
+| Seleção dos terapeutas: menos de 5% passam na primeira tentativa; avaliação simulada com banca. Pode ser dito | 29/11 | Produção (parcial: está na base e num ponto do roteiro) |
+| "Perfeito!" e "Ótimo!" liberados. Emoji proibido sempre | 27/11 | Produção |
+| A cobrança respeita o valor fechado da origem do paciente | 29/11 | Produção (código) |
+
+## 2. Decididas e ainda NÃO em produção
+
+Estas são as que causam confusão: valem, mas o roteiro em produção ainda diz o contrário ou
+não diz nada.
+
+| Decisão | Desde | Onde está | O que falta |
+|---|---|---|---|
+| **Sem regra de criança.** Quem escreve é sempre o pai ou a mãe: presumir adulto e pedir os dados do dependente. Sai o caso "menor de 11". Menor de 18 segue o fluxo com o aviso do termo de consentimento | 17/11 e 29/11 | Só no rascunho | Roteiro (três trechos), base, `tools.py`, `escalation.py` e dois testes. Lista exata em [`demandas/09-BACKLOG-ROTEIRO.md`](demandas/09-BACKLOG-ROTEIRO.md), item 1 |
+| **Profectum:** é parceiro, mas a Sofia não fala de dinheiro (nem "gratuito"). Dúvida financeira vai para o financeiro do Profectum. Cadastro com valor zero e parceria | 17/11 | Só no rascunho | Roteiro, base e conferir a cobrança. Item 2 do mesmo documento |
+| **"Clínica de formação"** (não "clínica-escola") como nome do que a Allos é. Psicólogos formados e estagiários participam da formação, com supervisão individual e acompanhamento de dados | 29/11 | Parcial: está na base, não no roteiro | Levar ao roteiro |
+| **Uma pergunta por mensagem.** Exceção: o pedido dos três dados, que vai junto | 29/11 | Só no rascunho | Levar ao roteiro, medindo no laboratório |
+| **Estrutura nova do roteiro** (blocos por assunto, convite à primeira sessão) | 29/11 | Só no rascunho | É hipótese. No laboratório o convite não melhorou o resultado de forma clara; não portar sem medir |
+
+## 3. Em aberto (não decidido)
+
+Não trate nenhuma destas como decisão.
+
+- A Sofia dizer na primeira mensagem que é assistente virtual. Hoje ela diz "Aqui é a Sofia,
+  da Allos" e confirma que é assistente se perguntarem.
+- Aviso de privacidade ou consentimento antes de pedir nome e nascimento.
+- A Sofia perguntar o motivo da busca (hoje não pergunta; o campo fica vazio).
+- Dizer o preço antes de cadastrar um dependente, e pedir o nome do responsável.
+- Trocar o motor da conversa pelo Parlant. Está sendo tratado como hipótese; a recomendação
+  técnica atual é não trocar agora.
+- O horário das 8h às 20h para "em pouco tempo" é suposição, não confirmação.
+- Respostas que a Sofia não tem e por isso passa para a coordenadora: se emite recibo ou nota
+  para reembolso, se há psiquiatra, se o terapeuta dá laudo, como se inscreve na formação e
+  como paga quem mora fora do Brasil.
+
+---
+
+## Como registrar uma decisão nova
+
+Acrescente a linha na seção certa, com a data. Se ela já foi levada ao roteiro, vai para a
+seção 1; se não, para a seção 2 com o que falta. Decisão que só existe numa conversa não vale
+para quem chegar depois.

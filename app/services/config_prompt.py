@@ -54,7 +54,7 @@ class Prompt(NamedTuple):
 
 PROMPTS: dict[str, Prompt] = {
     "prompt_sistema": Prompt(
-        "Prompt principal (roteiro da conversa)", _DIR / "sofia_v01.txt", True, "bot"
+        "Prompt principal (roteiro da conversa)", _DIR / "roteiro.txt", True, "bot"
     ),
     "prompt_base": Prompt(
         "Base de conhecimento (respostas a dúvidas)",

@@ -7,7 +7,7 @@ mudar, muda aqui.
 Ele é deliberadamente separado do prompt da Sofia. Quem lê o prompt tende a ler o
 defeito como conformidade ("ela ofereceu as três opções porque o prompt manda") —
 e aí para de reportar exatamente o que a gente quer descobrir. **Quem usa esta
-rubrica não deve ler `prompt/sofia_v01.txt`.**
+rubrica não deve ler `prompt/roteiro.txt`.**
 
 ## Como reportar
 

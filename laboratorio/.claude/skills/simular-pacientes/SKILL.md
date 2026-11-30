@@ -50,7 +50,7 @@ a rodada anterior, que é o único jeito de ver regressão.
 **Dispare um subagente** (`Explore` ou `general-purpose`) e mande ele ler
 `laboratorio/relatorios/<carimbo>/transcricoes.md` e `laboratorio/rubrica.md`.
 
-**Ele não pode ver `prompt/sofia_v01.txt`.** Diga isso explicitamente no prompt
+**Ele não pode ver `prompt/roteiro.txt`.** Diga isso explicitamente no prompt
 dele. Esse é o ponto inteiro do subagente: você já leu o prompt nesta conversa e
 está contaminado — vai ler "ofereceu as três opções" como conformidade em vez de
 defeito. Ele lê como a pessoa que recebeu as mensagens leu.

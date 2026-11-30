@@ -1,6 +1,6 @@
 # Situação: pedidos e preferências da pessoa (rascunho v1)
 
-> RASCUNHO em discussão. Junta o que estava espalhado em `prompt/sofia_v01.txt`:
+> RASCUNHO em discussão. Junta o que estava espalhado em `prompt/roteiro.txt`:
 > o pedido de presencial (linha 503), a deficiência (linhas 296 a 303) e as
 > exigências sobre o terapeuta (linha 351).
 >

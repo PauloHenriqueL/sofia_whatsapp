@@ -28,7 +28,7 @@ querendo se cadastrar?**
 | detecção | subagente de **contexto limpo** | o que está errado, com citação |
 | julgamento | Claude, com o Paulo | o que fazer a respeito |
 
-A detecção roda num subagente que **nunca vê `prompt/sofia_v01.txt`**. Quem
+A detecção roda num subagente que **nunca vê `prompt/roteiro.txt`**. Quem
 conhece o prompt lê o defeito como conformidade — "ela ofereceu as três opções
 porque o prompt manda" — e para de reportar justamente o que interessa. A
 `rubrica.md` existe para ser o contrato do que "bom" significa sem depender do

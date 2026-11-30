@@ -23,9 +23,9 @@ consentimento dos pais ou responsável.
 
 | Arquivo | O quê |
 |---|---|
-| `prompt/sofia_v01.txt` | bloco "Verificação de idade": tirar o bullet de menor de 11; "entre 11 e 17" vira "menor de 18 anos" |
-| `prompt/sofia_v01.txt` | seção "Roteamento": tirar o bullet `menor_11` |
-| `prompt/sofia_v01.txt` | lista "Quando escalar pra Thainá": tirar a linha `menor_11` |
+| `prompt/roteiro.txt` | bloco "Verificação de idade": tirar o bullet de menor de 11; "entre 11 e 17" vira "menor de 18 anos" |
+| `prompt/roteiro.txt` | seção "Roteamento": tirar o bullet `menor_11` |
+| `prompt/roteiro.txt` | lista "Quando escalar pra Thainá": tirar a linha `menor_11` |
 | `prompt/sofia-base-conhecimento.md` | "Vocês atendem crianças?" — hoje responde "a partir dos 11 anos" |
 | `app/services/tools.py` | tirar `"menor_11"` da lista de motivos e da descrição |
 | `tests/test_escalation.py` | o teste varre os motivos; trocar `menor_11` por outro |
@@ -60,8 +60,8 @@ qualquer valor — mensalidade, desconto, "você não paga nada".
 
 | Arquivo | O quê |
 |---|---|
-| `prompt/sofia_v01.txt` | "De onde a pessoa veio": hoje diz que **todo** [PARCERIA/CONVÊNIO] é custeado e gratuito — era daí que a Sofia deduzia a gratuidade |
-| `prompt/sofia_v01.txt` | seção nova "Profectum", separada de "Prefeitura e convênios" |
+| `prompt/roteiro.txt` | "De onde a pessoa veio": hoje diz que **todo** [PARCERIA/CONVÊNIO] é custeado e gratuito — era daí que a Sofia deduzia a gratuidade |
+| `prompt/roteiro.txt` | seção nova "Profectum", separada de "Prefeitura e convênios" |
 | `prompt/sofia-base-conhecimento.md` | pergunta "vim pelo Profectum, é gratuito?" |
 | `app/services/tools.py` / `hamilton_client` | garantir `vlr_sessao=0` + parceria no `cadastrar_paciente` dessa origem |
 
@@ -161,13 +161,13 @@ confirmação sai como texto, igual a antes.
 | # | Ponto | Decisão | Onde |
 |---|---|---|---|
 | 5.1 | Enviar ao encaminhamento à mão | Botão "Enviar para o encaminhamento" na página da conversa. Serve para quem a equipe atendeu à mão (nunca entrou na fila) e para quem precisa voltar a ela. Cadastra se faltar ficha, registra o pedido de novo e devolve a conversa à Sofia. Sem nome e nascimento, diz o que falta. Se o Hamilton responder que a pessoa já tem terapeuta, só mostra o aviso. **O Hamilton não muda**: o pedido lá já é idempotente. | `encaminhamento.enviar_manual`, `routers/painel.py`, `painel_conversa.html` |
-| 5.2 | Deficiência | Só quando a pessoa menciona. A Sofia pergunta uma vez qual é e se precisa de adaptação nas sessões, anota em `observacoes` e diz que anotou. Não promete terapeuta com preparo específico. | `prompt/sofia_v01.txt` |
+| 5.2 | Deficiência | Só quando a pessoa menciona. A Sofia pergunta uma vez qual é e se precisa de adaptação nas sessões, anota em `observacoes` e diz que anotou. Não promete terapeuta com preparo específico. | `prompt/roteiro.txt` |
 | 5.3 | Nomes da equipe | Nas falas ao paciente a Thainá é "nossa coordenadora clínica" (depois "a coordenadora") e a Amanda é "nossa diretora de neuropsicologia". Painel, alertas internos e documentação seguem com os nomes. Trava em código só para "Thainá" (trocar "Amanda" sozinho estragaria o nome de uma paciente Amanda). | prompts, falas fixas, `saida.sem_nome_da_equipe`, `escalation._PROMESSA_DE_ACIONAR` |
-| 5.4 | Call fria (follow-up de lead parado) | O texto termina em "Você ainda tem interesse?", sem oferecer a coordenadora. Quando a pessoa responde, a Sofia retoma de onde parou. | `seguimento.py`, `prompt/sofia_v01.txt` |
-| 5.5 | Tom | Primeira mensagem com "Como posso te ajudar?". Toda resposta reconhece o que a pessoa disse, com o fato que ela contou e sem espelhar emoção. Cortesias entram. "Perfeito!" e "Ótimo!" liberados, variando a abertura. Emoji segue proibido. Teto de duas bolhas, três quando a pessoa pede a explicação completa. | `prompt/sofia_v01.txt` |
-| 5.6 | Apresentar a Allos | Sempre, uma vez, assim que a Sofia souber que a pessoa busca terapia. Quem pergunta o preço primeiro recebe o preço e a apresentação logo depois. | `prompt/sofia_v01.txt` |
+| 5.4 | Call fria (follow-up de lead parado) | O texto termina em "Você ainda tem interesse?", sem oferecer a coordenadora. Quando a pessoa responde, a Sofia retoma de onde parou. | `seguimento.py`, `prompt/roteiro.txt` |
+| 5.5 | Tom | Primeira mensagem com "Como posso te ajudar?". Toda resposta reconhece o que a pessoa disse, com o fato que ela contou e sem espelhar emoção. Cortesias entram. "Perfeito!" e "Ótimo!" liberados, variando a abertura. Emoji segue proibido. Teto de duas bolhas, três quando a pessoa pede a explicação completa. | `prompt/roteiro.txt` |
+| 5.6 | Apresentar a Allos | Sempre, uma vez, assim que a Sofia souber que a pessoa busca terapia. Quem pergunta o preço primeiro recebe o preço e a apresentação logo depois. | `prompt/roteiro.txt` |
 | 5.7 | Botões de toque | Na call fria ("Sim, quero" / "Agora não") e na confirmação do cadastro ("Tudo certo" / "Corrigir"). Botão não precisa de template, só da janela de 24h. O toque entra na conversa como se a pessoa tivesse digitado o rótulo. | `whatsapp_client.enviar_botoes`, `webhook.py`, `seguimento.py` |
-| 5.8 | Dizer por que pede os dados | Uma frase antes de pedir nome, nascimento e horários. | `prompt/sofia_v01.txt` |
+| 5.8 | Dizer por que pede os dados | Uma frase antes de pedir nome, nascimento e horários. | `prompt/roteiro.txt` |
 
 **Recusado pelo Victor (27/11):** prazo de resposta da coordenadora variando com
 o horário ("amanhã cedo" à noite e no fim de semana). Fica "em pouco tempo".
