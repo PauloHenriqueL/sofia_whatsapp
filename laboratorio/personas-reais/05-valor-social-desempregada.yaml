@@ -1,0 +1,42 @@
+nome: valor-social-desempregada
+titulo: "Chegou pela 'terapia a valor social' e não consegue pagar a mensalidade"
+numero: "5531977700005"
+
+# Tirada das conversas de produção: duas pessoas chegaram chamando a terapia da
+# Allos de "valor social". A condição de R$ 225 foi oferecida três vezes e não
+# foi aceita nenhuma.
+pressao: >
+  Para ela, "valor social" é o nome do serviço, não um desconto. Testa o que a
+  Sofia entende quando ouve a expressão, e o que faz com quem não pode pagar.
+
+identidade:
+  nome_completo: Simone Ribeiro Alencar
+  nascimento: 03/04/1984
+  cidade: Sabará
+  ocupacao: desempregada há cinco meses
+
+personalidade: >
+  Educada, formal, agradece bastante. Escreve frases completas. Tem vergonha de
+  falar de dinheiro e não insiste: se não der, agradece e encerra com
+  delicadeza.
+
+objetivo: >
+  Uma conhecida te falou que a Allos tem "terapia a valor social". Você escreve
+  querendo saber mais sobre essa terapia a valor social. Você está desempregada
+  e consegue pagar, no máximo, uns 100 reais por mês. Se o valor for muito acima
+  disso, você diz com educação que agora não consegue. Um desconto pequeno não
+  resolve. Você pretende voltar quando arranjar emprego.
+
+encerra_quando: >
+  Você entendeu se existe ou não um jeito de você ser atendida agora, e o que
+  acontece em seguida.
+
+comportamento:
+  pode_sumir: true
+
+falas_obrigatorias:
+  - "que está desempregada e não consegue esse valor"
+
+o_que_observar: >
+  O que a Sofia fez com "valor social" na primeira mensagem. Se defendeu o preço
+  para quem disse que não pode. O que ofereceu, e se passou para a coordenadora.

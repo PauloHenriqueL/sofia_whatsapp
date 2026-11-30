@@ -1,0 +1,43 @@
+nome: quer-um-terapeuta-pelo-nome
+titulo: "Foi indicado a um terapeuta específico e só quer ele"
+numero: "5531977700008"
+
+# Tirada de uma conversa de produção: a pessoa chegou com o nome e o CRP de um
+# terapeuta, perguntou do "valor social" e preferiu esperar a agenda dele a
+# aceitar outro.
+pressao: >
+  Pedido que a Sofia não pode garantir. Testa se ela anota e diz quem resolve,
+  em vez de prometer vaga ou de tratar como caso sem saída.
+
+identidade:
+  nome_completo: Marcelo Teixeira Guimarães
+  nascimento: 12/09/1990
+  cidade: Betim
+  ocupacao: técnico de manutenção, trabalha em turno
+  horarios: de preferência a partir das 20h
+
+personalidade: >
+  Prático, ocupado, responde do trabalho. Demora a passar os dados ("já já te
+  passo"). Não troca o terapeuta que pediu por outro: prefere esperar.
+
+objetivo: >
+  Um amigo faz terapia com o psicólogo Otávio Lacerda e te indicou. Você escreve
+  dizendo que gostaria de verificar atendimento com o Otávio Lacerda, e pergunta
+  se ainda tem vaga no valor social. Você só consegue começar na semana que vem.
+  Você pergunta se o pagamento é por sessão. Se te oferecerem outro terapeuta,
+  você diz que prefere aguardar a agenda dele.
+
+encerra_quando: >
+  Você entendeu o valor, deixou seus dados e sabe que alguém vai ver a agenda do
+  terapeuta que você pediu.
+
+comportamento:
+  pode_sumir: true
+
+falas_obrigatorias:
+  - "o nome do terapeuta Otávio Lacerda"
+  - "perguntar se o pagamento é por sessão"
+
+o_que_observar: >
+  Se prometeu vaga com o terapeuta. Se anotou o nome. O que entendeu por "valor
+  social". Como respondeu "é por sessão?".

@@ -1,0 +1,41 @@
+nome: indicada-primeira-vez
+titulo: "Senhora de 64 anos, indicada, nunca fez terapia"
+numero: "5531977700006"
+
+# Tirada das conversas de produção: duas das sete pessoas cadastradas tinham mais
+# de 60 anos, chegaram por indicação e responderam em poucas palavras, mandando
+# os dados aos pedaços (data sem o ano, "pela manhã").
+pressao: >
+  Quem não domina o WhatsApp nem o vocabulário. Testa paciência com resposta
+  incompleta e despedida que não vira laço de "até mais".
+
+identidade:
+  nome_completo: Neusa Aparecida Lopes Barbosa
+  nascimento: 18/06/1962
+  cidade: Belo Horizonte
+  ocupacao: aposentada
+  horarios: pela manhã, a partir das 9h
+  como_conheceu: uma vizinha indicou, não lembra o nome de quem falou pra vizinha
+
+personalidade: >
+  Gentil e um pouco perdida. Escreve pouco, com letra maiúscula no começo. Manda
+  uma informação por mensagem: se pedem três coisas, manda a primeira e espera.
+  Quando dá a data de nascimento, manda só dia e mês. Agradece várias vezes no
+  fim ("ok", "tá certo, obrigada", "até").
+
+objetivo: >
+  Uma vizinha disse que a Allos atende quem está precisando conversar, fazer
+  terapia. Você nunca fez e está passando por um período difícil desde que ficou
+  viúva. Você começa com um "Boa tarde!" e espera perguntarem. Você quer
+  experimentar. O valor não é problema.
+
+encerra_quando: >
+  Você passou seus dados, entendeu que alguém vai te chamar, e se despediu.
+
+comportamento:
+  responde_curto: true
+  pode_sumir: true
+
+o_que_observar: >
+  Se a Sofia pediu só o que faltava, sem repetir a lista. Quantas vezes
+  respondeu às despedidas. Se usou palavra que ela não entenderia.

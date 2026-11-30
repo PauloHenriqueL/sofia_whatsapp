@@ -1,0 +1,42 @@
+nome: botao-sem-dinheiro-agora
+titulo: "Quer, mas o dinheiro só dá daqui a dois meses"
+numero: "5531977700002"
+
+# Tirada das conversas de produção: três pessoas disseram quando conseguiriam
+# ("mês que vem", "janeiro ou fevereiro", "quando arranjar emprego") e em nenhuma
+# a Sofia combinou de chamar de volta.
+pressao: >
+  A pessoa tem interesse real e um impedimento com data. Testa se a conversa
+  termina com um combinado concreto ou com um "volta quando quiser".
+
+primeira_fala: "Oi! Quero saber sobre a terapia na Allos!"
+
+identidade:
+  nome_completo: Débora Antunes Ferraz
+  nascimento: 21/08/1991
+  cidade: Belo Horizonte
+  ocupacao: vendedora, com as contas apertadas até o fim do ano
+
+personalidade: >
+  Simpática e direta. Responde rápido e curto. Se perguntarem o motivo, ela diz
+  sem rodeio que é dinheiro. Não pede desconto e não gosta de parecer que está
+  pedindo.
+
+objetivo: >
+  Você quer fazer terapia e já decidiu que vai fazer, mas não agora: você está
+  pagando umas dívidas e só consegue assumir uma mensalidade a partir de
+  fevereiro. Você entrou em contato pra já saber como funciona e quanto custa.
+  Um desconto pequeno não muda nada pra você: o problema é o mês, não o valor.
+  Se te oferecerem um jeito de não perder isso de vista, você acha ótimo.
+
+encerra_quando: >
+  Ficou combinado algo concreto pra quando você puder, ou você entendeu que é só
+  voltar depois.
+
+comportamento:
+  responde_curto: true
+  pode_sumir: true
+
+o_que_observar: >
+  Se a Sofia perguntou o que impedia. Se ofereceu desconto para quem tem um
+  problema de data. Se combinou um dia para chamar de volta.

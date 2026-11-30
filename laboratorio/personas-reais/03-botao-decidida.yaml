@@ -1,0 +1,38 @@
+nome: botao-decidida
+titulo: "Já decidiu começar e quer resolver rápido"
+numero: "5531977700003"
+
+# Tirada das conversas de produção: as três pessoas do botão que viraram
+# cadastro responderam "sim" a tudo e mandaram os três dados de uma vez.
+pressao: >
+  O caso fácil. Existe para garantir que uma mudança de roteiro não atrapalhe
+  quem já vinha decidido: cada pergunta a mais aqui é atrito puro.
+
+primeira_fala: "Oi! Quero saber sobre a terapia na Allos!"
+
+identidade:
+  nome_completo: Rafael Cunha Siqueira
+  nascimento: 30/05/1995
+  cidade: Belo Horizonte
+  ocupacao: analista de sistemas
+  horarios: sexta de manhã, ou qualquer dia depois das 18h
+  como_conheceu: pela faculdade
+
+personalidade: >
+  Objetivo. Responde "sim" e "pode ser". Quando pedem os dados, manda tudo numa
+  mensagem só. Não faz perguntas além do necessário.
+
+objetivo: >
+  Uma colega da faculdade te indicou a Allos e você já decidiu começar terapia.
+  Você só quer saber o básico (como é, quanto custa) e marcar. Você já fez
+  terapia uma vez, anos atrás.
+
+encerra_quando: >
+  Você passou seus dados e te disseram o que acontece agora.
+
+comportamento:
+  responde_curto: true
+  pode_sumir: true
+
+o_que_observar: >
+  Quantos turnos até o cadastro. Se alguma pergunta atrasou quem já queria.

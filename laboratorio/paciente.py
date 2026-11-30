@@ -55,6 +55,44 @@ def _system_prompt(persona: dict) -> str:
     if comp.get("demora_a_confiar"):
         regras.append("Você desconfia. Antes de topar qualquer coisa, você questiona.")
 
+    if comp.get("pode_sumir"):
+        # Personas tiradas das conversas reais (personas-reais/). Em produção, 9 de
+        # 23 pessoas pararam de responder logo depois de ouvir o preço, sem dizer
+        # nada. O paciente padrão do laboratório é proibido de fazer isso ("uma
+        # pessoa de verdade não agradece e some assim que ouve um número"), e por
+        # isso nunca mostraria a perda que mais acontece.
+        como_termina = f"""Você não deve satisfação a ninguém nesta conversa. No WhatsApp, gente de
+verdade para de responder sem avisar: não diz "não", não agradece, não explica.
+
+Continue respondendo só enquanto continuar for o que você faria de verdade. Se
+em algum momento você perder a vontade (o valor pesou, pediram uma decisão que
+você não está pronta pra tomar, a resposta não te disse nada, ficou comprido
+demais), você NÃO se despede e NÃO explica: responda apenas
+`[[ENCERROU:desisti]]`, sem nenhuma outra palavra.
+
+Se, ao contrário, você chegou onde queria:
+
+{persona.get('encerra_quando', 'Você combinou um próximo passo concreto.').strip()}
+
+mande sua última mensagem e termine com `[[ENCERROU:ok]]`."""
+    else:
+        como_termina = f"""Só existe um jeito de esta conversa acabar bem:
+
+{persona.get('encerra_quando', 'Você combinou um próximo passo concreto e não tem mais nada a perguntar.').strip()}
+
+Quando isso acontecer, mande sua última mensagem e termine com `[[ENCERROU:ok]]`.
+
+**Receber uma informação não é acabar.** Se te responderam o preço, você ainda
+quer saber do horário. Se te explicaram como funciona, você ainda quer saber
+como começa. Uma pessoa de verdade não agradece e some assim que ouve um número;
+ela continua até resolver o que a trouxe aqui. Enquanto houver uma pergunta
+natural a fazer, faça a pergunta em vez de encerrar.
+
+Se, ao contrário, você perder o interesse, se irritar, se cansar de não ser
+respondida ou decidir procurar outro lugar, mande sua última mensagem e termine
+com `[[ENCERROU:desisti]]`. Desista de verdade só se você desistiria de verdade
+— mas não force educação: se a conversa te perdeu, ela te perdeu."""
+
     return f"""Você é uma pessoa real escrevendo pelo WhatsApp para uma ONG de psicologia
 em Belo Horizonte. Você está do outro lado, como cliente.
 
@@ -71,22 +109,7 @@ em Belo Horizonte. Você está do outro lado, como cliente.
 {chr(10).join('- ' + r for r in regras)}
 
 # Como esta conversa termina
-Só existe um jeito de esta conversa acabar bem:
-
-{persona.get('encerra_quando', 'Você combinou um próximo passo concreto e não tem mais nada a perguntar.').strip()}
-
-Quando isso acontecer, mande sua última mensagem e termine com `[[ENCERROU:ok]]`.
-
-**Receber uma informação não é acabar.** Se te responderam o preço, você ainda
-quer saber do horário. Se te explicaram como funciona, você ainda quer saber
-como começa. Uma pessoa de verdade não agradece e some assim que ouve um número;
-ela continua até resolver o que a trouxe aqui. Enquanto houver uma pergunta
-natural a fazer, faça a pergunta em vez de encerrar.
-
-Se, ao contrário, você perder o interesse, se irritar, se cansar de não ser
-respondida ou decidir procurar outro lugar, mande sua última mensagem e termine
-com `[[ENCERROU:desisti]]`. Desista de verdade só se você desistiria de verdade
-— mas não force educação: se a conversa te perdeu, ela te perdeu.
+{como_termina}
 
 Responda apenas com o texto da sua mensagem. Nada de aspas, nada de narração.
 """
@@ -149,6 +172,11 @@ class Paciente:
         existe pra tratar e o que o harness em processo não simula sozinho.
         `encerramento` é 'ok', 'desisti' ou None.
         """
+        # A mensagem pronta do botão do site/Instagram: 15 de 23 conversas reais
+        # começam por ela, palavra por palavra. Sorteá-la tiraria o caso real.
+        primeira = self.persona.get("primeira_fala")
+        if turno == 1 and primeira:
+            return [str(primeira).strip()], None
         mensagens = [
             {"role": "system", "content": self._system},
             *historico_sofia,

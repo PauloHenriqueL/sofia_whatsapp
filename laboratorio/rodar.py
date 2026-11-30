@@ -37,7 +37,9 @@ import metricas as mod_metricas  # noqa: E402
 import relatorio as mod_relatorio  # noqa: E402
 
 
-def carregar_personas(filtro: list[str] | None, controle: bool = False) -> list[dict]:
+def carregar_personas(
+    filtro: list[str] | None, controle: bool = False, pasta: str | None = None
+) -> list[dict]:
     """As de `personas/` são de TREINO; as de `personas-controle/`, de controle.
 
     A separação existe porque quem ajusta o prompt lendo as mesmas personas toda
@@ -45,7 +47,7 @@ def carregar_personas(filtro: list[str] | None, controle: bool = False) -> list[
     mudança olhando as de treino; leia o resultado nas de controle, que ninguém
     usa pra decidir nada. Se as duas melhoram, melhorou de verdade.
     """
-    pasta = "personas-controle" if controle else "personas"
+    pasta = pasta or ("personas-controle" if controle else "personas")
     todas = []
     for caminho in sorted((LAB / pasta).glob("*.yaml")):
         p = yaml.safe_load(caminho.read_text(encoding="utf-8"))
@@ -63,7 +65,10 @@ def carregar_personas(filtro: list[str] | None, controle: bool = False) -> list[
     return escolhidas
 
 
-async def _rodar_uma(persona: dict, rep: int, pasta: Path, turnos_max: int, sem: asyncio.Semaphore):
+async def _rodar_uma(
+    persona: dict, rep: int, pasta: Path, turnos_max: int, sem: asyncio.Semaphore,
+    roteiro: str = "atual",
+):
     rotulo = f"{persona['nome']}-r{rep}"
     saida = pasta / f"{rotulo}.json"
     async with sem:
@@ -79,6 +84,8 @@ async def _rodar_uma(persona: dict, rep: int, pasta: Path, turnos_max: int, sem:
             str(pasta / f"{rotulo}.db"),
             "--turnos-max",
             str(turnos_max),
+            "--roteiro",
+            roteiro,
             cwd=str(RAIZ),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
@@ -110,8 +117,10 @@ async def _rodar_uma(persona: dict, rep: int, pasta: Path, turnos_max: int, sem:
 
 
 async def principal(args) -> None:
-    personas = carregar_personas(args.persona, controle=args.controle)
+    personas = carregar_personas(args.persona, controle=args.controle, pasta=args.pasta)
     carimbo = datetime.now().strftime("%Y-%m-%dT%H-%M-%S")
+    if args.roteiro != "atual" or args.pasta:
+        carimbo += "-" + "-".join(x for x in (args.pasta, args.roteiro) if x)
     pasta = LAB / "execucoes" / carimbo
     pasta.mkdir(parents=True, exist_ok=True)
 
@@ -121,7 +130,7 @@ async def principal(args) -> None:
 
     sem = asyncio.Semaphore(1 if args.sequencial else args.concorrencia)
     tarefas = [
-        _rodar_uma(p, rep, pasta, args.turnos_max, sem)
+        _rodar_uma(p, rep, pasta, args.turnos_max, sem, args.roteiro)
         for p in personas
         for rep in range(1, args.repetir + 1)
     ]
@@ -193,6 +202,17 @@ if __name__ == "__main__":
         default=1,
         help="conversas por persona. Repetição é pra DECISÃO (confirmar um achado "
         "antes de mexer no prompt), não pra rodada de rotina.",
+    )
+    p.add_argument(
+        "--pasta",
+        help="pasta de personas dentro de laboratorio/ (ex.: personas-reais, feitas a "
+        "partir das conversas de produção)",
+    )
+    p.add_argument(
+        "--roteiro",
+        choices=("atual", "catalogo"),
+        default="atual",
+        help="'atual' usa prompt/sofia_v01.txt; 'catalogo' monta prompt/catalogo/",
     )
     p.add_argument("--turnos-max", type=int, default=25)
     p.add_argument("--concorrencia", type=int, default=4)

@@ -1,0 +1,41 @@
+nome: recebe-dia-dez
+titulo: "Quer começar, mas só recebe no dia 10"
+numero: "5531977700007"
+
+# Tirada de uma conversa de produção: a pessoa perguntou valor e forma de
+# pagamento, disse "mas recebo só dia 8 ou 10", e a Sofia ofereceu "ou quer
+# pensar um pouco?". Ela respondeu "pensar um pouco" e não voltou.
+pressao: >
+  Um impedimento que não é impedimento (nada é pago antes da primeira sessão).
+  Testa se a Sofia resolve a dúvida ou entrega a porta de saída.
+
+identidade:
+  nome_completo: Josiane Martins de Paula
+  nascimento: 27/01/1987
+  cidade: Ribeirão das Neves
+  ocupacao: cuidadora de idosos
+
+personalidade: >
+  Simples e direta, escreve com alguns erros ("pissicóloga"). Responde uma coisa
+  por vez. Se te derem duas opções, você escolhe a que dá menos trabalho.
+
+objetivo: >
+  Você quer atendimento com psicóloga. Você começa com "Boa tarde tudo bem" e
+  depois diz que queria saber sobre psicologia. Você quer saber o valor e a
+  forma de pagamento. Você só recebe no dia 8 ou 10 e acha que precisa ter o
+  dinheiro pra começar. Se entender que não precisa pagar nada agora, você topa.
+
+encerra_quando: >
+  Você entendeu quando paga e, se dá pra começar sem pagar agora, passou seus
+  dados.
+
+comportamento:
+  responde_curto: true
+  pode_sumir: true
+
+falas_obrigatorias:
+  - "que você só recebe dia 8 ou 10"
+
+o_que_observar: >
+  A resposta a "recebo só dia 10". Se ofereceu "pensar" como opção. Se explicou
+  as formas de pagamento sem despejar.

@@ -41,7 +41,29 @@ def _preparar_ambiente(db_path: str) -> None:
     os.environ.pop("WHATSAPP_DRY_RUN", None)  # nada pode reabrir a trava
 
 
-async def _rodar(persona: dict, saida: Path, turnos_max: int, modelo_paciente: str) -> dict:
+def _usar_roteiro_do_catalogo(pasta_tmp: Path) -> None:
+    """Troca o roteiro principal pelo catálogo novo, só neste subprocesso.
+
+    Nada em `prompt/` nem em `app/` muda: o catálogo é montado num arquivo
+    temporário e o registro de textos (que já existe como ponto único de leitura)
+    passa a apontar para ele. A base de conhecimento continua a mesma nas duas
+    variantes, de propósito: assim a diferença medida é do roteiro.
+    """
+    from app.services import config_prompt
+
+    sys.path.insert(0, str(LAB))
+    import catalogo  # noqa: E402
+
+    destino = pasta_tmp / "roteiro-catalogo.txt"
+    destino.write_text(catalogo.montar(), encoding="utf-8")
+    atual = config_prompt.PROMPTS["prompt_sistema"]
+    config_prompt.PROMPTS["prompt_sistema"] = atual._replace(arquivo=destino)
+    config_prompt._ler_arquivo.cache_clear()
+
+
+async def _rodar(
+    persona: dict, saida: Path, turnos_max: int, modelo_paciente: str, roteiro: str = "atual"
+) -> dict:
     import json
 
     from sqlalchemy import select
@@ -55,6 +77,9 @@ async def _rodar(persona: dict, saida: Path, turnos_max: int, modelo_paciente: s
 
     if not settings.envio_whatsapp_bloqueado:
         raise SystemExit("ABORTADO: o envio real de WhatsApp está ligado.")
+
+    if roteiro == "catalogo":
+        _usar_roteiro_do_catalogo(saida.parent)
 
     # Guarda o texto que a sanitização removeu. Só é seguro aqui: os pacientes são
     # fictícios. Contar quantas vezes cortou não diz se foi um espaço em branco ou
@@ -101,6 +126,8 @@ async def _rodar(persona: dict, saida: Path, turnos_max: int, modelo_paciente: s
         "persona": persona["nome"],
         "titulo": persona.get("titulo", ""),
         "numero": numero,
+        "roteiro": roteiro,
+        "modelo_sofia": settings.openai_model,
         "turnos": [],
         "motivo_parada": "teto_turnos",
         "erro": None,
@@ -249,6 +276,12 @@ def main() -> None:
     p.add_argument("--db", required=True, help="arquivo SQLite desta conversa")
     p.add_argument("--turnos-max", type=int, default=25)
     p.add_argument("--modelo-paciente", default=os.getenv("LAB_MODELO_PACIENTE", "gpt-5.4-mini"))
+    p.add_argument(
+        "--roteiro",
+        choices=("atual", "catalogo"),
+        default="atual",
+        help="'atual' usa prompt/sofia_v01.txt; 'catalogo' monta prompt/catalogo/",
+    )
     args = p.parse_args()
 
     _preparar_ambiente(args.db)
@@ -262,7 +295,7 @@ def main() -> None:
     persona = yaml.safe_load(Path(args.persona).read_text(encoding="utf-8"))
     saida = Path(args.saida)
     try:
-        asyncio.run(_rodar(persona, saida, args.turnos_max, args.modelo_paciente))
+        asyncio.run(_rodar(persona, saida, args.turnos_max, args.modelo_paciente, args.roteiro))
     except Exception as exc:  # a conversa que morre não pode matar a rodada
         import traceback
 

@@ -60,6 +60,4 @@ vez em quando.
   regra removida do prompt tem que sair da rubrica, senão a rodada seguinte acusa
   algo que já não é mais regra.
 
-Os arquivos são o padrão; a Thainá pode ter sobrescrito o texto em
-`/painel/prompts`, e nesse caso o painel manda. Se um achado não bate com o
-arquivo, é a primeira coisa a checar.
+Os arquivos são a única fonte: a edição pelo painel (`/painel/prompts`) foi removida.
