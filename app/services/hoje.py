@@ -29,8 +29,8 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Conversa, Escalada, Mensagem
-from app.services import acompanhamento, cadastro_abandonado
+from app.models import Conversa, Escalada, Mensagem, MensagemProgramada
+from app.services import acompanhamento, cadastro_abandonado, programadas
 from app.services import cobranca as cobranca_mod
 from app.services import config_negocio, contato
 from app.services import contrato as contrato_mod
@@ -57,6 +57,9 @@ PRIORIDADE = {
     # ninguém está bloqueado — mas a pessoa acha que já se cadastrou.
     "cadastro_a_confirmar": 4,
     "sem_resposta": 5,
+    # A Sofia chamou no dia combinado e a pessoa não respondeu: alguém precisa
+    # decidir se liga, escreve de novo ou encerra.
+    "retomada_sem_resposta": 6,
     # "de olho" usa o mesmo dedupe; espera longa vence cobrança sem resposta
     "primeira_consulta": 10,
     "cobranca_sem_resposta": 11,
@@ -64,6 +67,8 @@ PRIORIDADE = {
     # não assinou, e costuma ser a mesma pessoa. Acima, a fila mostraria
     # "contrato pendente" pra alguém cujo problema real é o pagamento.
     "contrato_pendente": 12,
+    # O combinado de chamar de volta: só para a equipe ver que existe.
+    "retomada_marcada": 13,
 }
 
 ROTULOS = {
@@ -76,6 +81,8 @@ ROTULOS = {
     "primeira_consulta": "1ª consulta",
     "cobranca_sem_resposta": "Sem resposta",
     "contrato_pendente": "Contrato",
+    "retomada_sem_resposta": "Chamada de volta",
+    "retomada_marcada": "Combinado",
 }
 
 
@@ -262,6 +269,111 @@ def _ordenar(itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(itens, key=chave, reverse=True)
 
 
+# Chamada de volta: quanto esperar pela resposta antes de avisar a equipe, e até
+# quando o aviso fica na fila.
+RETOMADA_ESPERA = timedelta(hours=24)
+RETOMADA_VALIDADE = timedelta(days=7)
+
+
+def _utc(valor: datetime) -> datetime:
+    return valor if valor.tzinfo else valor.replace(tzinfo=timezone.utc)
+
+
+async def _respondeu_depois(db: AsyncSession, conversa_id: int, desde: datetime) -> bool:
+    ultima = (
+        await db.execute(
+            select(func.max(Mensagem.criada_em)).where(
+                Mensagem.conversa_id == conversa_id, Mensagem.origem == "paciente"
+            )
+        )
+    ).scalar_one_or_none()
+    return ultima is not None and _utc(ultima) > _utc(desde)
+
+
+async def _retomadas_sem_resposta(
+    db: AsyncSession, agora: datetime | None = None
+) -> list[dict[str, Any]]:
+    """A Sofia chamou no dia combinado e a pessoa não respondeu em 24h, ou a
+    mensagem nem conseguiu sair.
+
+    O combinado ("me chama em fevereiro") é a promessa mais fácil de a casa
+    esquecer: a pessoa não vai cobrar. Quando a retomada automática não dá em
+    nada, ela vira uma linha aqui para alguém decidir o que fazer.
+    """
+    agora = agora or datetime.now(timezone.utc)
+    linhas = (
+        await db.execute(
+            select(MensagemProgramada, Conversa)
+            .join(Conversa, Conversa.id == MensagemProgramada.conversa_id)
+            .where(
+                MensagemProgramada.cancelada_em.is_(None),
+                MensagemProgramada.enviar_em >= agora - RETOMADA_VALIDADE,
+                MensagemProgramada.enviar_em <= agora,
+                Conversa.arquivada_em.is_(None),
+                Conversa.paciente_hamilton_id.is_(None),
+            )
+        )
+    ).all()
+    itens = []
+    for p, c in linhas:
+        if p.enviada_em is None:
+            if (p.tentativas or 0) < programadas.TENTATIVAS_MAXIMAS:
+                continue  # ainda vai tentar sozinha
+            texto = "combinou de ser chamada hoje e a mensagem não saiu: chame à mão"
+            quando = p.enviar_em
+        else:
+            if _utc(p.enviada_em) > agora - RETOMADA_ESPERA:
+                continue  # ainda está no prazo de responder
+            if await _respondeu_depois(db, c.id, p.enviada_em):
+                continue
+            texto = "a Sofia chamou no dia combinado e a pessoa não respondeu"
+            quando = p.enviada_em
+        itens.append(
+            {
+                "tipo": "retomada_sem_resposta",
+                "conversa_id": c.id,
+                "nome": _nome(c),
+                "numero": c.numero_whatsapp,
+                "texto": texto,
+                "quando": quando,
+            }
+        )
+    return itens
+
+
+async def _retomadas_marcadas(db: AsyncSession, agora: datetime) -> list[dict[str, Any]]:
+    """Os combinados de chamar de volta que ainda vão acontecer."""
+    linhas = (
+        await db.execute(
+            select(MensagemProgramada, Conversa)
+            .join(Conversa, Conversa.id == MensagemProgramada.conversa_id)
+            .where(
+                MensagemProgramada.cancelada_em.is_(None),
+                MensagemProgramada.enviada_em.is_(None),
+                MensagemProgramada.enviar_em > agora,
+                Conversa.arquivada_em.is_(None),
+            )
+            .order_by(MensagemProgramada.enviar_em)
+        )
+    ).all()
+    itens = []
+    for p, c in linhas:
+        dia = programadas.em_brasilia(p.enviar_em)
+        quem = "a Sofia" if p.criada_por == programadas.SOFIA else p.criada_por
+        itens.append(
+            {
+                "tipo": "retomada_marcada",
+                "rotulo": ROTULOS["retomada_marcada"],
+                "conversa_id": c.id,
+                "nome": _nome(c),
+                "numero": c.numero_whatsapp,
+                "texto": f"{quem} combinou de chamar em {dia:%d/%m}, às {dia:%Hh%M}",
+                "quando": None,
+            }
+        )
+    return itens
+
+
 async def listar_pendencias(db: AsyncSession) -> list[dict[str, Any]]:
     """A fila "precisa de você agora". Só banco local — nunca depende do Hamilton."""
     itens = (
@@ -271,6 +383,7 @@ async def listar_pendencias(db: AsyncSession) -> list[dict[str, Any]]:
         + await _cobrancas_travadas(db)
         + await _cadastros_a_confirmar(db)
         + await _sem_resposta(db)
+        + await _retomadas_sem_resposta(db)
     )
     itens = await _sem_terapeutas(db, itens)
     for i in itens:
@@ -347,6 +460,7 @@ async def _de_olho(db: AsyncSession, agora: datetime, hamilton) -> tuple[list, s
         erro = "Não consegui falar com o Hamilton agora — a espera pela 1ª consulta não está aqui."
 
     itens.extend(await _contratos_pendentes(db, agora, hamilton))
+    itens.extend(await _retomadas_marcadas(db, agora))
     itens = await _sem_terapeutas(db, itens)
 
     # Espera longa primeiro; o resto por recência.

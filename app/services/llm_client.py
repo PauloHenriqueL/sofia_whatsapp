@@ -156,6 +156,7 @@ def _valores_prompt() -> dict[str, str]:
     return {
         "{{PRECO_TERAPIA}}": _formatar_reais(preco_terapia),
         "{{PRECO_TERAPIA_SESSAO}}": _formatar_reais(round(preco_terapia / 4)),
+        "{{PRECO_CLINICA_ALLOS}}": _formatar_reais(v["preco_clinica_allos"]),
         "{{PRECO_NEURO}}": _formatar_reais(v["preco_neuro"]),
         "{{PARCELAS_MAX}}": str(v["parcelas_max"]),
         "{{DATA_HOJE}}": datetime.now().strftime("%d/%m/%Y"),

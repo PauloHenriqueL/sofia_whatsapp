@@ -264,11 +264,24 @@ async def nota_de_retomada(db: AsyncSession, conversa: Conversa) -> str | None:
 # --- Ferramenta da Sofia ------------------------------------------------------
 
 
+# Quando a pessoa diz só o mês ("em fevereiro"): depois do quinto dia útil, que
+# é quando o salário costuma ter caído.
+DIA_PADRAO_DO_MES = 5
+
+
+def data_combinada(bruto: str) -> date:
+    """`AAAA-MM-DD`, ou `AAAA-MM` quando ela disse só o mês. Levanta ValueError."""
+    bruto = (bruto or "").strip()
+    if len(bruto) == 7 and bruto[4] == "-":
+        return date(int(bruto[:4]), int(bruto[5:]), DIA_PADRAO_DO_MES)
+    return date.fromisoformat(bruto)
+
+
 async def programar_pela_sofia(db: AsyncSession, conversa: Conversa, args: dict) -> dict:
     """`programar_retomada`: a Sofia combinou com a pessoa voltar a falar numa
     data. Devolve o resultado para o modelo escrever a fala final."""
     try:
-        dia = date.fromisoformat(str(args.get("data") or ""))
+        dia = data_combinada(str(args.get("data") or ""))
     except ValueError:
         return {"status": "data_invalida",
                 "orientacao": "Não entendi a data. Confirme com a pessoa o dia (dd/mm)."}
@@ -276,15 +289,48 @@ async def programar_pela_sofia(db: AsyncSession, conversa: Conversa, args: dict)
     if dia <= hoje:
         return {"status": "data_invalida",
                 "orientacao": "A data tem que ser depois de hoje. Confirme o dia com a pessoa."}
-    try:
-        await programar(db, conversa, str(args.get("mensagem") or ""), de_brasilia(dia), SOFIA)
-    except ProgramacaoInvalida as exc:
-        return {"status": "nao_programada", "orientacao": str(exc)}
+    # Um combinado por conversa. No laboratório o modelo chamou a ferramenta de
+    # novo a cada "ok" da pessoa, e cada chamada criava mais uma mensagem: no dia
+    # marcado ela receberia duas ou três iguais. Combinar de novo ATUALIZA.
+    ja_marcada = (
+        await db.execute(
+            select(MensagemProgramada)
+            .where(
+                MensagemProgramada.conversa_id == conversa.id,
+                MensagemProgramada.criada_por == SOFIA,
+                MensagemProgramada.enviada_em.is_(None),
+                MensagemProgramada.cancelada_em.is_(None),
+            )
+            .order_by(MensagemProgramada.id.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    texto = str(args.get("mensagem") or "").strip()
+    if ja_marcada is not None:
+        if em_brasilia(ja_marcada.enviar_em).date() == dia:
+            return {
+                "status": "ja_programada",
+                "data": dia.strftime("%d/%m"),
+                "orientacao": (
+                    f"Isso já estava combinado para o dia {dia:%d/%m}. Não confirme de novo: "
+                    "responda só ao que a pessoa disse agora, em poucas palavras."
+                ),
+            }
+        ja_marcada.enviar_em = de_brasilia(dia)
+        if texto and len(texto) <= TAMANHO_MAXIMO:
+            ja_marcada.texto = texto
+        await db.flush()
+    else:
+        try:
+            await programar(db, conversa, texto, de_brasilia(dia), SOFIA)
+        except ProgramacaoInvalida as exc:
+            return {"status": "nao_programada", "orientacao": str(exc)}
     return {
         "status": "programada",
         "data": dia.strftime("%d/%m"),
         "orientacao": (
-            f"Ficou programado: você chama a pessoa no dia {dia:%d/%m}, de manhã. Confirme isso "
-            "com ela em uma frase, e diga que se ela quiser começar antes é só escrever."
+            f"Ficou combinado e registrado no painel: você chama a pessoa no dia {dia:%d/%m}, "
+            "de manhã. Confirme isso com ela em uma frase, dizendo o dia, e diga que se ela "
+            "quiser começar antes é só escrever."
         ),
     }

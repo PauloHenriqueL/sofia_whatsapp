@@ -156,6 +156,15 @@ TOOLS = [
                             "responder isso por ela."
                         ),
                     },
+                    "clinica_allos": {
+                        "type": "boolean",
+                        "description": (
+                            "true SÓ quando a pessoa escolheu, com todas as letras, ser "
+                            "atendida na Clínica Allos (só psicólogos formados, mensalidade "
+                            "maior), depois de você ter dito o valor. Na dúvida, OMITA: o "
+                            "padrão é a clínica de formação. Decide quanto ela vai pagar."
+                        ),
+                    },
                     "urgente": {
                         "type": "boolean",
                         "description": (
@@ -248,12 +257,14 @@ TOOLS = [
         "function": {
             "name": OFERECER_DESCONTO,
             "description": (
-                "Pedir autorização pra oferecer um desconto na mensalidade da terapia, "
+                "Pedir autorização pra oferecer uma mensalidade menor na terapia, "
                 "quando o valor cheio é um impeditivo real pra pessoa começar. Chame "
                 "SÓ depois de já ter sustentado o valor, ou quando ela disser de forma "
                 "explícita que não tem como pagar. Você NÃO escolhe o valor: esta "
-                "ferramenta devolve quanto você pode oferecer. Nunca invente um valor "
-                "nem prometa desconto antes de chamá-la. Vale só pra terapia; na "
+                "ferramenta devolve quanto você pode oferecer, ou manda passar o caso "
+                "pra coordenadora. Nunca invente um valor nem prometa valor menor antes "
+                "de chamá-la. Não use quando o problema dela é a DATA (só consegue a "
+                "partir de tal mês): aí é `programar_retomada`. Vale só pra terapia; na "
                 "avaliação neuropsicológica quem trata valor é a diretora de neuropsicologia, na reunião."
             ),
             "parameters": {
@@ -267,6 +278,14 @@ TOOLS = [
                             "Fica registrado pra coordenação."
                         ),
                     },
+                    "valor_que_ela_consegue": {
+                        "type": "integer",
+                        "description": (
+                            "Só se a pessoa DISSE quanto consegue pagar por mês, em "
+                            "reais (ex.: 100). Nunca pergunte isso a ela: se não disse, "
+                            "omita."
+                        ),
+                    },
                 },
                 "required": ["motivo"],
             },
@@ -277,18 +296,26 @@ TOOLS = [
         "function": {
             "name": PROGRAMAR_RETOMADA,
             "description": (
-                "Programar você mesma uma mensagem para a pessoa numa data futura. Use quando "
-                "ela disser que só consegue começar a partir de um dia (férias, salário, "
-                "viagem) E não quiser deixar o cadastro pronto agora, e ela topar que você "
-                "chame nesse dia. Pergunte antes: 'posso te chamar no dia 20?'. Não use pra "
-                "quem já está cadastrado nem pra adiar o que dá pra fazer hoje."
+                "Combinar de chamar a pessoa de volta numa data: você manda a mensagem "
+                "sozinha nesse dia, e o combinado aparece no painel da equipe. Use sempre "
+                "que ela disser que só consegue mais pra frente ('mês que vem', 'em "
+                "fevereiro', 'depois do dia 10', 'quando eu voltar de viagem') e não quiser "
+                "deixar tudo pronto agora. Se ela mesma pediu pra ser chamada ou avisada "
+                "('me avisa em fevereiro'), isso já é o sim: chame a ferramenta neste "
+                "turno. Se não pediu, pergunte antes ('posso te chamar no dia 5 de "
+                "fevereiro?') e chame quando ela topar. NUNCA diga que vai chamar ou avisar "
+                "sem chamar esta ferramenta, e nunca diga que não consegue: consegue. Não "
+                "use pra quem já está cadastrado nem pra adiar o que dá pra fazer hoje."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "data": {
                         "type": "string",
-                        "description": "O dia combinado, AAAA-MM-DD (depois de hoje).",
+                        "description": (
+                            "O dia combinado, AAAA-MM-DD (depois de hoje). Se ela disse só "
+                            "o mês, mande AAAA-MM: fica no dia 5 daquele mês."
+                        ),
                     },
                     "mensagem": {
                         "type": "string",

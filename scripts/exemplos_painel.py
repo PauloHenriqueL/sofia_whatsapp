@@ -2,7 +2,7 @@
 
 ⚠️ **Valores aqui são escritos à mão e envelhecem.** A mensalidade real vive em
 `preco_terapia_mensal` (250 em 17/11/2026) e o desconto máximo em
-`desconto_maximo_pct` (10%). Ao mudar o preço no painel, reescrever os diálogos
+`preco_terapia_minimo` (R$ 200). Ao mudar o preço no painel, reescrever os diálogos
 2 e 7 e rodar este script de novo — senão a Thainá treina num valor que não
 existe mais.
 

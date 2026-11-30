@@ -259,8 +259,8 @@ class TestNomeDaEquipe:
              "Vou chamar a coordenadora clínica pra continuar daqui."),
             ("A Thainá, coordenadora clínica da Allos, vai ver qual terapeuta tem horário.",
              "A coordenadora clínica vai ver qual terapeuta tem horário."),
-            ("Anotei tudo.\n\nThainá te chama em até 36 horas.",
-             "Anotei tudo.\n\nA coordenadora te chama em até 36 horas."),
+            ("Anotei tudo.\n\nThainá te chama em até 24 horas.",
+             "Anotei tudo.\n\nA coordenadora te chama em até 24 horas."),
             ("Vou passar isso pra Thainá.", "Vou passar isso pra coordenadora."),
             ("Quem confere é a Thainá (coordenadora clínica).",
              "Quem confere é a coordenadora clínica."),
@@ -272,7 +272,7 @@ class TestNomeDaEquipe:
         assert saida.sem_nome_da_equipe(antes) == depois
 
     def test_fala_sem_o_nome_nao_muda(self):
-        texto = "A nossa coordenadora clínica te chama em até 36 horas."
+        texto = "A nossa coordenadora clínica te chama em até 24 horas."
         assert saida.sem_nome_da_equipe(texto) == texto
 
     def test_paciente_chamada_thaina_fica_com_o_nome(self):
@@ -295,7 +295,10 @@ def test_roteiros_nao_citam_ninguem_da_equipe_pelo_nome():
     from pathlib import Path
 
     pasta = Path(__file__).resolve().parent.parent / "prompt"
-    for arquivo in pasta.iterdir():
+    # rglob, e não iterdir: os roteiros novos moram em subpastas (prompt/catalogo).
+    for arquivo in pasta.rglob("*"):
+        if not arquivo.is_file():
+            continue
         if arquivo.name == "contrato-terapeutico-allos.md":
             continue  # documento assinado, não vai pro modelo
         texto = arquivo.read_text(encoding="utf-8")

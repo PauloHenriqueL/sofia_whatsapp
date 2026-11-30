@@ -104,8 +104,7 @@ CAMPOS: dict[str, Campo] = {
         "bool",
         "Junto da cobrança da mensalidade, a Sofia manda o contrato terapêutico "
         "pra pessoa assinar pelo celular. <em>Assinar não trava o atendimento: quem "
-        "não assinar aparece na tela Hoje.</em> O texto fica em "
-        '<a href="/painel/prompts">Prompts</a>.',
+        "não assinar aparece na tela Hoje.</em>",
         "automacoes",
     ),
     # Interruptor da pesquisa de ENTRADA (ORS de linha de base), e só dela.
@@ -160,9 +159,10 @@ CAMPOS: dict[str, Campo] = {
         "Conferir a resposta antes de enviar",
         True,
         "bool",
-        "Antes de mandar, a Sofia confere se não está dizendo que fez algo que não fez "
-        "(\u201cficou registrado\u201d), chamando a pessoa pelo nome errado ou se "
-        "repetindo, e corrige. <em>Custa uma chamada a mais ao modelo por resposta.</em>",
+        "Antes de mandar, a Sofia confere se não está dizendo que fez algo que não fez, "
+        "dizendo que não consegue algo que consegue, chamando a pessoa pelo nome errado, "
+        "se repetindo ou respondendo comprido demais, e corrige. "
+        "<em>Custa uma chamada a mais ao modelo por resposta.</em>",
         "automacoes",
     ),
     # Modo teste (17/11/2026, refeito em 24/11): a equipe testando o fluxo de
@@ -189,6 +189,16 @@ CAMPOS: dict[str, Campo] = {
         "valores",
         prefixo="R$",
     ),
+    "preco_clinica_allos": Campo(
+        "Mensalidade da Clínica Allos",
+        settings.preco_clinica_allos,
+        "int",
+        "Só psicólogos formados, escolhidos pela Allos. A Sofia fala dela quando a "
+        "pessoa pergunta por psicólogo formado ou por outra opção. Quem escolhe a "
+        "Clínica Allos é cadastrado e cobrado com este valor, sem valor social.",
+        "valores",
+        prefixo="R$",
+    ),
     "preco_neuro": Campo(
         "Orçamento da neuroavaliação",
         settings.preco_neuro,
@@ -205,13 +215,15 @@ CAMPOS: dict[str, Campo] = {
         "valores",
         sufixo="×",
     ),
-    "desconto_maximo_pct": Campo(
-        "Desconto que ela pode dar sozinha",
-        settings.desconto_maximo_pct,
+    "preco_terapia_minimo": Campo(
+        "Menor mensalidade que ela pode fazer sozinha",
+        settings.preco_terapia_minimo,
         "int",
-        "Acima disso ela chama você. <em>Em 0, ela nunca oferece desconto.</em>",
+        "Quando a pessoa diz que o valor não cabe, a Sofia pode baixar até aqui. "
+        "Abaixo disso ela passa a conversa pra você analisar. "
+        "<em>Em 0, ela nunca baixa o valor.</em>",
         "valores",
-        sufixo="%",
+        prefixo="R$",
     ),
     # Vazia = a Sofia não oferece Pix (só o link do cartão). Não é segredo — é o
     # CNPJ que já vai na nota —, então mora aqui e não nas env vars: muda sem deploy.

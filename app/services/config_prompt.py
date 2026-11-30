@@ -1,9 +1,9 @@
-"""Prompts da Sofia editáveis pela Thainá no painel (`/painel/prompts`).
+"""Os textos da Sofia: roteiros, base de conhecimento e o contrato.
 
-Os arquivos em `prompt/` são o **padrão**. Se a Thainá editar no painel, o texto
-salvo (tabela `configuracao`, mesma dos valores) passa a valer; "Resetar" volta
-pro arquivo. Cache em memória (assume 1 instância no Render free), populado no
-startup e atualizado a cada salvamento.
+Os arquivos em `prompt/` são a **única fonte**. Até 11/2026 a tela
+`/painel/prompts` deixava salvar uma versão no banco que passava na frente do
+arquivo; ninguém usava, e ela fazia mudança de roteiro subir e não valer. Mudar
+um texto agora é editar o arquivo e fazer deploy.
 
 O que de fato vai pro modelo (ver `llm_client.carregar_system_prompt`): o prompt
 principal (`prompt_sistema`) + a base de conhecimento (`prompt_base`).
@@ -14,7 +14,7 @@ recebe esse texto, troca os `{{MARCADORES}}` pelos dados do paciente e gera o
 documento que vai pra assinatura. Ele mora aqui, e não num `.docx` guardado no
 Hamilton, porque assim existe **uma fonte só** — duas cópias do mesmo contrato
 divergiriam no primeiro ajuste. Por isso o `destino` de cada entrada é declarado:
-a tela precisa avisar que editar este texto muda um documento jurídico.
+editar este arquivo muda um documento jurídico.
 """
 
 import logging
@@ -33,7 +33,7 @@ _DIR = Path(__file__).resolve().parent.parent.parent / "prompt"
 
 
 class Prompt(NamedTuple):
-    """Metadados de um texto editável no painel.
+    """Metadados de um texto da Sofia.
 
     `NamedTuple` pelo mesmo motivo do `config_negocio.Campo`: os três primeiros
     itens continuam acessíveis por índice, que é como `padrao()` lê o arquivo.
@@ -111,7 +111,7 @@ PROMPTS: dict[str, Prompt] = {
     # Cobrança da mensalidade (Demanda D): substitui o prompt principal enquanto a
     # conversa está em modo cobrança. Os valores concretos (mensalidade, chave Pix,
     # link do cartão) são injetados em runtime por `cobranca.montar_prompt` — este
-    # arquivo é só a condução, e é o que a Thainá edita.
+    # arquivo é só a condução.
     "prompt_cobranca": Prompt(
         "Cobrança: como falar da mensalidade depois da primeira sessão",
         _DIR / "cobranca.md",
@@ -119,10 +119,6 @@ PROMPTS: dict[str, Prompt] = {
         "bot",
     ),
 }
-
-# Só as chaves customizadas (override do arquivo). Ausência = usa o padrão do arquivo.
-_cache: dict[str, str] = {}
-
 
 @lru_cache(maxsize=8)
 def _ler_arquivo(caminho: Path) -> str:
@@ -139,59 +135,31 @@ def padrao(chave: str) -> str:
 
 
 def texto(chave: str) -> str:
-    """Texto atual: o override salvo no painel, ou o padrão do arquivo."""
-    override = _cache.get(chave)
-    return override if override is not None else padrao(chave)
+    """Texto atual: sempre o arquivo em `prompt/`.
+
+    Existe ao lado de `padrao()` porque é o nome que o resto da app chama. Até
+    11/2026 havia aqui um override salvo pelo painel; ver `avisar_textos_orfaos`.
+    """
+    return padrao(chave)
 
 
-def customizado(chave: str) -> bool:
-    """True se a Thainá salvou uma versão própria (diferente do arquivo)."""
-    return chave in _cache
+async def avisar_textos_orfaos(db: AsyncSession) -> list[str]:
+    """Avisa, no startup, se sobrou texto salvo pela antiga tela `/painel/prompts`.
 
-
-async def carregar_do_banco(db: AsyncSession) -> None:
-    """Carrega os overrides salvos pro cache. Chamado no startup."""
+    A edição pelo painel foi removida: o arquivo em `prompt/` é a única fonte. Um
+    texto salvo no banco deixou de valer **em silêncio** — e um deles pode ser o
+    contrato que o paciente assina. O aviso no log é o que impede essa troca de
+    passar despercebida. Não loga o conteúdo, só as chaves.
+    """
     rows = (
-        (await db.execute(select(Configuracao).where(Configuracao.chave.in_(PROMPTS))))
+        (await db.execute(select(Configuracao.chave).where(Configuracao.chave.in_(PROMPTS))))
         .scalars()
         .all()
     )
-    for r in rows:
-        _cache[r.chave] = r.valor
-
-
-def _comparavel(texto: str) -> str:
-    """O navegador devolve o <textarea> com \r\n; o arquivo tem \n."""
-    return (texto or "").replace("\r\n", "\n").strip()
-
-
-async def salvar(db: AsyncSession, chave: str, valor: str) -> None:
-    """Salva o texto editado (upsert) e atualiza o cache.
-
-    Texto igual ao original não vira versão editada: vira reset. Sem isso, um
-    "Salvar" sem mudança nenhuma congelava o prompt numa cópia, e toda
-    atualização do arquivo dali em diante deixava de valer sem ninguém saber.
-    """
-    if chave not in PROMPTS:
-        return
-    if _comparavel(valor) == _comparavel(padrao(chave)):
-        await resetar(db, chave)
-        return
-    existente = (
-        await db.execute(select(Configuracao).where(Configuracao.chave == chave))
-    ).scalar_one_or_none()
-    if existente:
-        existente.valor = valor
-    else:
-        db.add(Configuracao(chave=chave, valor=valor))
-    _cache[chave] = valor
-    await db.commit()
-
-
-async def resetar(db: AsyncSession, chave: str) -> None:
-    """Volta pro padrão: apaga o override do banco e do cache."""
-    if chave not in PROMPTS:
-        return
-    await db.execute(Configuracao.__table__.delete().where(Configuracao.chave == chave))
-    _cache.pop(chave, None)
-    await db.commit()
+    chaves = sorted(rows)
+    if chaves:
+        logger.warning(
+            "Há texto salvo pelo painel que NÃO vale mais (o arquivo em prompt/ manda): %s",
+            ", ".join(chaves),
+        )
+    return chaves

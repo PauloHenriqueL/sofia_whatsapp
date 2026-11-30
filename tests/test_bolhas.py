@@ -63,7 +63,7 @@ class TestDividirEmBolhas:
         """O caso do laboratório: "me manda, por favor:" num balão, a lista em outro."""
         texto = (
             "Pra começar, a coordenadora procura um terapeuta com horário que combine "
-            "com o seu e te chama em até 36 horas.\n\n"
+            "com o seu e te chama em até 24 horas.\n\n"
             "Me manda, por favor:\n\n"
             "• Seu nome completo\n• Sua data de nascimento\n\n"
             "Entendi que você consegue à noite."

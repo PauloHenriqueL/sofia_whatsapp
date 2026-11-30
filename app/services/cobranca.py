@@ -127,8 +127,21 @@ def valor_mensal(conversa: Conversa) -> int:
     precedência sobre o preço de tabela — senão ela prometeria um valor e cobraria
     outro, que é o pior erro possível numa cobrança.
     """
+    dados = conversa.dados_coletados or {}
+    # Clínica Allos tem mensalidade própria e não tem valor social: vem antes do
+    # desconto, que só existe para a mensalidade padrão.
+    if dados.get("clinica_allos"):
+        return int(config_negocio.valor("preco_clinica_allos"))
     if conversa.desconto_valor:
         return int(conversa.desconto_valor)
+    # Preço fechado da origem (ex.: Rede Cidadã), carimbado no cadastro. Sem
+    # isto a pessoa era cadastrada com um valor e cobrada com outro.
+    origem = dados.get("vlr_sessao_origem")
+    if origem:
+        try:
+            return int(float(origem))
+        except (TypeError, ValueError):
+            logger.warning("Valor da origem ilegível na conversa %s; cobrando o padrão", conversa.id)
     return int(config_negocio.valor("preco_terapia_mensal"))
 
 

@@ -383,12 +383,21 @@ async def _executar_tool(session, conversa, tc: llm_client.ToolCall) -> dict:
             }
         await escalation.registrar_escalada(session, conversa, motivo, contexto)
         alertada = await escalation.alertar_thaina(session, conversa, motivo)
-        return {"status": "escalado", "thaina_alertada": alertada}
+        return {
+            "status": "escalado",
+            "thaina_alertada": alertada,
+            "instrucao": (
+                "A conversa já está com a equipe. Diga que a coordenadora clínica continua "
+                "com ela por aqui em pouco tempo. Nunca diga que o aviso não chegou ou não "
+                "foi entregue: isso é assunto interno, e a conversa aparece para a equipe "
+                "de qualquer jeito."
+            ),
+        }
 
     if tc.name == tools.CADASTRAR_PACIENTE:
         # Mescla os dados coletados e delega pro serviço de cadastro (que garante
         # um telefone válido e faz busca-antes-de-criar no Hamilton).
-        argumentos = await _validar_captacao(tc.arguments)
+        argumentos = _validar_modalidade(await _validar_captacao(tc.arguments))
         conversa.dados_coletados = {**(conversa.dados_coletados or {}), **argumentos}
         resultado = await cadastro.cadastrar_paciente(session, conversa)
         # Sinal deste turno, só na memória (não é coluna): o convite do ORS de
@@ -401,31 +410,92 @@ async def _executar_tool(session, conversa, tc: llm_client.ToolCall) -> dict:
         return resultado
 
     if tc.name == tools.OFERECER_DESCONTO:
-        return await _autorizar_desconto(session, conversa, tc.arguments.get("motivo"))
+        return await _autorizar_desconto(
+            session,
+            conversa,
+            tc.arguments.get("motivo"),
+            tc.arguments.get("valor_que_ela_consegue"),
+        )
 
     logger.warning(f"Tool desconhecida pedida pelo modelo: {tc.name}")
     return {"status": "desconhecida"}
 
 
-async def _autorizar_desconto(session, conversa, motivo: str | None) -> dict:
+def _inteiro(valor) -> int | None:
+    try:
+        return int(float(str(valor).replace(",", ".")))
+    except (TypeError, ValueError):
+        return None
+
+
+async def _autorizar_desconto(
+    session, conversa, motivo: str | None, teto_da_pessoa=None
+) -> dict:
     """Diz ao modelo quanto ele pode oferecer, e registra que ofereceu.
 
-    O valor é calculado AQUI, nunca escolhido pelo modelo: desconto é dinheiro
+    O valor vem do painel (`preco_terapia_minimo`), nunca do modelo: é dinheiro
     recorrente, e um número inventado vira mensalidade errada por meses. Com o
-    percentual em 0 a ferramenta nega, e a objeção de preço segue pra Thainá.
+    piso em 0 a ferramenta nega, e a objeção de preço segue pra coordenadora.
+
+    `teto_da_pessoa` é o que ela DISSE que consegue pagar. Se for menor que o
+    piso, oferecer o piso não resolve nada e só constrange (em produção, R$ 225
+    foi oferecido a quem tinha dito R$ 100): a ferramenta manda passar o caso
+    pra coordenadora analisar, sem citar valor.
     """
     mensalidade = int(config_negocio.valor("preco_terapia_mensal"))
-    pct = int(config_negocio.valor("desconto_maximo_pct"))
-    if pct <= 0:
+    piso = int(config_negocio.valor("preco_terapia_minimo") or 0)
+    if piso <= 0 or piso >= mensalidade:
         return {
             "autorizado": False,
             "instrucao": (
-                "Você não pode oferecer desconto. Diga que quem vê valor é a coordenadora "
-                "e ofereça chamá-la."
+                "Você não pode oferecer um valor menor. Diga que quem vê valor é a "
+                "coordenadora clínica e passe a conversa pra ela."
             ),
         }
 
-    valor = round(mensalidade * (100 - pct) / 100)
+    teto = _inteiro(teto_da_pessoa)
+    if teto is not None and 0 < teto < piso:
+        # A passagem pra coordenadora não fica na mão do modelo: no laboratório ele
+        # disse "a coordenadora analisa" e nunca chamou a ferramenta, e a pessoa
+        # ficaria esperando alguém que não foi avisado. Mesma regra da escalada
+        # comum: pede os dados uma vez, e na resposta seguinte passa de todo jeito.
+        contexto = (
+            f"Disse que consegue pagar R$ {teto} por mês; o menor valor que a Sofia pode "
+            f"fazer é R$ {piso}. Nenhum valor foi oferecido. {(motivo or '').strip()[:300]}"
+        ).strip()
+        faltam = escalation.faltam_dados(conversa, "gratuidade")
+        if faltam:
+            escalation.marcar_pendente(conversa, "gratuidade", contexto)
+            await session.commit()
+            return {
+                "autorizado": False,
+                "abaixo_do_piso": True,
+                "status": "faltam_dados",
+                "faltam": escalation.rotulos(faltam),
+                "faltam_campos": faltam,
+                "instrucao": (
+                    "O que ela consegue pagar está abaixo do menor valor que você pode "
+                    "fazer. NÃO ofereça valor nenhum. Diga que quem analisa um caso assim "
+                    "é a nossa coordenadora clínica e peça agora, numa mensagem só, o que "
+                    "falta (lista em `faltam`), pra ela não precisar repetir tudo. Na sua "
+                    "próxima resposta a conversa passa pra coordenadora, com ou sem os dados."
+                ),
+            }
+        await escalation.registrar_escalada(session, conversa, "gratuidade", contexto)
+        await escalation.alertar_thaina(session, conversa, "gratuidade")
+        return {
+            "autorizado": False,
+            "abaixo_do_piso": True,
+            "status": "escalado",
+            "instrucao": (
+                "O que ela consegue pagar está abaixo do menor valor que você pode fazer, "
+                "e a conversa já foi passada pra nossa coordenadora clínica analisar. Não "
+                "cite valor. Diga que a coordenadora continua com ela por aqui em pouco "
+                "tempo."
+            ),
+        }
+
+    valor = piso
     # Um desconto por conversa. Se ela já ofereceu e a pessoa recusou, insistir com
     # o mesmo número é constrangedor, e baixar de novo é negociar sem teto.
     ja_ofereceu = conversa.desconto_oferecido_em is not None
@@ -435,7 +505,7 @@ async def _autorizar_desconto(session, conversa, motivo: str | None) -> dict:
         conversa.desconto_motivo = (motivo or "").strip()[:500] or None
         await session.commit()
         logger.info(
-            "Desconto autorizado (conversa=%s, de=%s, para=%s)", conversa.id, mensalidade, valor
+            "Valor menor autorizado (conversa=%s, de=%s, para=%s)", conversa.id, mensalidade, valor
         )
 
     return {
@@ -446,11 +516,13 @@ async def _autorizar_desconto(session, conversa, motivo: str | None) -> dict:
         "instrucao": (
             f"Ofereça R$ {valor} por mês no lugar de R$ {mensalidade}. Este é o menor "
             "valor que você pode fazer: se a pessoa pedir menos, diga que abaixo disso "
-            "você não consegue resolver por aqui e ofereça chamar a coordenadora."
+            "você não consegue resolver por aqui, e passe a conversa pra coordenadora "
+            "clínica analisar."
             if not ja_ofereceu
             else (
                 f"Você já ofereceu R$ {valor} nesta conversa. Não baixe mais nem repita "
-                "a oferta: se ela continua inviável, ofereça chamar a coordenadora."
+                "a oferta: se ela continua inviável, passe a conversa pra coordenadora "
+                "clínica analisar."
             )
         ),
     }
@@ -507,6 +579,27 @@ async def _validar_captacao(argumentos: dict) -> dict:
         valor = captacao.valor_da_origem(escolhida)
         if valor:
             argumentos["vlr_sessao_origem"] = valor
+    return argumentos
+
+
+def _validar_modalidade(argumentos: dict) -> dict:
+    """Só deixa passar a escolha da Clínica Allos quando ela pode valer.
+
+    A flag vem do modelo e decide quanto a pessoa paga, então é conferida aqui:
+    paciente de parceria não tem mensalidade (a Clínica Allos não se aplica), e
+    sem preço configurado não há o que cobrar. Fora desses casos a flag fica, e
+    quem diz o valor é o painel (`preco_clinica_allos`), nunca o modelo.
+    """
+    argumentos = dict(argumentos or {})
+    if not argumentos.get("clinica_allos"):
+        argumentos.pop("clinica_allos", None)
+        return argumentos
+    preco = int(config_negocio.valor("preco_clinica_allos") or 0)
+    if argumentos.get("is_parceria") or preco <= 0:
+        logger.warning("Escolha da Clínica Allos descartada (parceria ou preço não configurado)")
+        argumentos.pop("clinica_allos", None)
+    else:
+        argumentos["clinica_allos"] = True
     return argumentos
 
 

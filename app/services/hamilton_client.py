@@ -99,6 +99,10 @@ def _itens_intake(dados: dict[str, Any]) -> list[str]:
         itens.append(f"Motivo: {dados['motivo_busca']}")
     if dados.get("preferencia_terapeuta"):
         itens.append(f"Preferência: {dados['preferencia_terapeuta']}")
+    if dados.get("clinica_allos"):
+        # Primeira coisa que quem faz o encaixe precisa saber: aqui só serve
+        # psicólogo formado da Clínica Allos.
+        itens.insert(0, "CLÍNICA ALLOS: a pessoa escolheu ser atendida só por psicólogo formado")
     if dados.get("horarios_disponiveis"):
         itens.append(f"Horários: {dados['horarios_disponiveis']}")
     if dados.get("cep"):
@@ -162,10 +166,20 @@ def mapear_dados(dados: dict[str, Any]) -> dict[str, Any]:
     # Preço fechado da origem (Rede Cidadã etc.), carimbado na validação da
     # captação a partir do cadastro do Hamilton. Parceria continua zerando tudo.
     valor_origem = None if parceria else dados.get("vlr_sessao_origem")
+    # Clínica Allos (só psicólogos formados): escolha explícita da pessoa, com
+    # mensalidade própria. Vence o preço da origem; parceria vence tudo.
+    clinica_allos = not parceria and bool(dados.get("clinica_allos"))
+    if clinica_allos:
+        valor_origem = f"{int(config_negocio.valor('preco_clinica_allos'))}.00"
     # Mensalidade só faz sentido pra terapia paga (neuro é orçamento à parte, e
     # parceria não tem mensalidade nenhuma).
     if not parceria and "neuro" not in (dados.get("motivo_busca") or "").lower():
-        if valor_origem:
+        if clinica_allos:
+            preco = int(config_negocio.valor("preco_clinica_allos"))
+            observacao.append(
+                f"Mensalidade: R$ {preco:,} (Clínica Allos)".replace(",", ".")
+            )
+        elif valor_origem:
             observacao.append(
                 f"Mensalidade: R$ {float(valor_origem):,.2f} (valor da origem)"
                 .replace(",", "X").replace(".", ",").replace("X", ".")

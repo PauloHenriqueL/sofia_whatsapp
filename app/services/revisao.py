@@ -47,7 +47,18 @@ PROMPT = (Path(__file__).resolve().parents[2] / "prompt" / "revisao.txt").read_t
 # O revisor roda com o paciente esperando: mais que isso, sai a fala original.
 PRAZO_SEGUNDOS = 12
 MENSAGENS_DE_CONTEXTO = 12
-PROBLEMAS = ("ACAO_INEXISTENTE", "NOME_ERRADO", "REPETICAO")
+PROBLEMAS = ("ACAO_INEXISTENTE", "NEGATIVA_FALSA", "NOME_ERRADO", "REPETICAO", "LONGA")
+
+# Proporção: quem escreveu pouco não recebe um folheto. O limite é medido aqui,
+# em código, e o revisor só é chamado a encurtar quando ele estoura. Em produção
+# e no laboratório, um "sim" recebia de 400 a 550 caracteres de volta.
+LIMITE_RESPOSTA_CURTA = 380  # a pessoa escreveu até 4 palavras
+LIMITE_RESPOSTA_NORMAL = 700
+PALAVRAS_DE_MENSAGEM_CURTA = 4
+_PEDIU_EXPLICACAO = re.compile(
+    r"explic|como funciona|como é que|me conta|detalh|quero saber|queria saber|dúvida|duvida",
+    re.IGNORECASE,
+)
 
 # Em memória, como `saida.bloqueios()`: zera no restart; o registro é o log.
 _correcoes: Counter = Counter()
@@ -145,6 +156,40 @@ def _acoes(resultados) -> str:
     return "\n".join(linhas)
 
 
+def limite_de_tamanho(historico: list[dict], texto: str, resultados) -> int | None:
+    """Quantos caracteres cabem nesta fala. `None` = não se mede neste turno.
+
+    Não se mede a fala que vem depois de uma ação (o fecho do cadastro, o aviso
+    de passagem), nem a que carrega lista de dados, resumo para confirmar ou
+    telefone de emergência: cortar ali custa mais do que o tamanho.
+    """
+    if resultados:
+        return None
+    if "•" in texto or "[[" in texto or "188" in texto:
+        return None
+    ultima = next(
+        (
+            m["content"]
+            for m in reversed(historico)
+            if m.get("role") == "user" and isinstance(m.get("content"), str)
+        ),
+        "",
+    )
+    if _PEDIU_EXPLICACAO.search(ultima):
+        return LIMITE_RESPOSTA_NORMAL
+    if len(ultima.split()) <= PALAVRAS_DE_MENSAGEM_CURTA:
+        return LIMITE_RESPOSTA_CURTA
+    return LIMITE_RESPOSTA_NORMAL
+
+
+def _linha_de_tamanho(historico: list[dict], texto: str, resultados) -> str:
+    limite = limite_de_tamanho(historico, texto, resultados)
+    if limite is None:
+        return "TAMANHO: não conferir neste turno"
+    estado = "ACIMA DO LIMITE" if len(texto) > limite else "dentro do limite"
+    return f"TAMANHO: {len(texto)} caracteres; limite deste turno: {limite} ({estado})"
+
+
 def montar_pedido(conversa, historico: list[dict], texto: str, resultados) -> str:
     falas = [
         f"{'Pessoa' if m['role'] == 'user' else 'Sofia'}: {m['content']}"
@@ -159,6 +204,8 @@ def montar_pedido(conversa, historico: list[dict], texto: str, resultados) -> st
     return (
         f"NOME DA PESSOA: {nome_da_pessoa(conversa) or 'desconhecido'}\n"
         f"QUEM É: {quem}\n"
+        f"CADASTRO: {'já feito' if getattr(conversa, 'paciente_hamilton_id', None) else 'ainda não feito'}\n"
+        f"{_linha_de_tamanho(historico, texto, resultados)}\n"
         f"AÇÕES DESTE TURNO:\n{_acoes(resultados)}\n\n"
         "HISTÓRICO (mais antigo primeiro):\n" + "\n".join(falas) + "\n\n"
         f"FALA A CONFERIR:\n{texto}"

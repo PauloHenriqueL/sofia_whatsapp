@@ -48,7 +48,7 @@ PROMETEM = [
 NAO_PROMETEM = [
     "Pronto, deixei tudo registrado. A Thainá, coordenadora clínica da Allos, vai ver "
     "qual terapeuta da equipe tem horário que combina com o seu e te chama aqui no "
-    "WhatsApp em até 36 horas.",
+    "WhatsApp em até 24 horas.",
     "Posso anotar sua preferência pra Thainá considerar no encaixe. Você quer seguir?",
     "Já vou anotar o que você me falou pra ela levar em conta.",
     "Quer que eu marque uma conversa com a Amanda?",
@@ -58,7 +58,7 @@ NAO_PROMETEM = [
     "Se preferir, eu posso chamar a Thainá.",
     "Vou deixar anotado pra Thainá levar em conta.",
     "Pronto, anotei tudo. A nossa coordenadora clínica vai ver qual terapeuta da equipe "
-    "tem horário que combina com o seu e te chama aqui no WhatsApp em até 36 horas.",
+    "tem horário que combina com o seu e te chama aqui no WhatsApp em até 24 horas.",
     "Pra nossa coordenadora clínica encontrar um terapeuta com horário que combine com "
     "o seu, me manda, por favor, seu nome completo.",
     "Quem faz esse encaixe é a coordenadora. Ela te chama aqui antes da primeira sessão.",

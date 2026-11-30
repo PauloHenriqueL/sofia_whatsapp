@@ -33,7 +33,7 @@ async def lifespan(app: FastAPI):
 
         async with async_session() as db:
             await config_negocio.carregar_do_banco(db)
-            await config_prompt.carregar_do_banco(db)
+            await config_prompt.avisar_textos_orfaos(db)
     except Exception:
         logger.exception("Não carreguei a config (valores/prompts); seguindo com os padrões")
     # Migra o login do PAINEL_USER/PAINEL_PASSWORD do .env pra tabela usuario,

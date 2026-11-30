@@ -25,6 +25,33 @@ falta é **merjar, migrar e ligar** — nenhuma delas exige código novo na Sofi
 2. **`ContratoPaciente` não está em tela nenhuma** — nem no admin, nem na página do
    paciente. A API funciona ponta a ponta; a interface não existe.
 
+### Mudanças de 29/11/2026 (testadas, AINDA SEM DEPLOY)
+
+- **Textos só nos arquivos de `prompt/`.** A tela `/painel/prompts` saiu. Antes de
+  subir, rodar `scripts/textos_salvos_no_painel.py` contra a produção: se houver texto
+  salvo lá (inclusive o contrato), ele deixa de valer.
+- **Revisor (`revisao.py`, `prompt/revisao.txt`) com cinco regras.** Ele era a origem
+  do "não consigo registrar sua preferência por aqui": tratava "anotei" como mentira.
+  Agora anotar antes do cadastro é verdade, existe a regra NEGATIVA_FALSA, e a regra
+  LONGA encurta resposta desproporcional (o limite é medido em código,
+  `revisao.limite_de_tamanho`).
+- **Valor menor: piso em reais, não percentual.** `preco_terapia_minimo` (R$ 200) no
+  lugar de `desconto_maximo_pct`. Quem diz um valor abaixo do piso não recebe oferta:
+  o código marca a passagem para a coordenadora (`webhook._autorizar_desconto`).
+- **Clínica Allos** (`preco_clinica_allos`, R$ 500): só psicólogos formados. O cadastro
+  leva `clinica_allos: true`; Hamilton e cobrança usam esse valor.
+- **Chamar de volta** (`programar_retomada`): aceita só o mês (`AAAA-MM`, vira dia 5),
+  um combinado por conversa, e aparece na tela Hoje (`hoje._retomadas_marcadas` e
+  `_retomadas_sem_resposta`).
+- **Cobrança respeita o preço da origem** (`vlr_sessao_origem`): antes a Rede Cidadã
+  era cadastrada a R$ 200 e cobrada a R$ 250.
+- **Prazo dito ao paciente: 24 horas** (era 36).
+- **Roteiro novo em rascunho: `prompt/catalogo/`.** Onze blocos, pensados para um
+  motor que entrega só o que vale no turno (Parlant). A app NÃO lê essa pasta. O
+  laboratório compara os dois roteiros com `rodar.py --pasta personas-reais --roteiro
+  catalogo`. As personas de `laboratorio/personas-reais/` vieram das conversas de
+  produção de 15 a 29/11 e podem parar de responder, como as pessoas reais.
+
 > ⚠️ **Aviso de leitura.** As seções de status deste arquivo já ficaram velhas duas
 > vezes (diziam "Demanda D não iniciada" com o Stripe inteiro implementado, e
 > "a Demanda C não roda" com o Hamilton pronto). **Antes de acreditar em qualquer
@@ -214,7 +241,7 @@ Skills do projeto: **`/test`** (suite) e **`/security-review`** (audit antes de 
   e de cobrança). Lembrete de sessão em 2h continua fora.
 - Mercado Pago (o gateway é Stripe; Pix é chave fixa, sem API)
 - Comunicação em grupo
-- Cardápio editável de respostas *(mas os prompts são editáveis em `/painel/prompts`)*
+- Cardápio editável de respostas
 
 ---
 
@@ -491,12 +518,11 @@ Ponto **não óbvio** que exige ler webhook + serializacao juntos:
 - **Base de conhecimento**: `carregar_system_prompt()` anexa
   `prompt/sofia-base-conhecimento.md` ao system prompt. **Load-bearing em runtime, não é só doc.**
   O `prompt/contrato-terapeutico-allos.md` **não** é enviado ao modelo (só referência interna).
-- **Prompts editáveis no painel (`config_prompt.py` — `/painel/prompts`)**: os 3 arquivos de
-  `prompt/` são o **padrão**; a Thainá edita no painel e o texto salvo (tabela `configuracao`,
-  por isso `valor` é `Text`) passa a valer — "Resetar" volta pro arquivo. `carregar_system_prompt`
-  lê `config_prompt.texto("prompt_sistema")` + `("prompt_base")` (não mais os arquivos direto). O
-  contrato é editável, mas **não** vai pro bot (rotulado no painel). Cache em memória (1 instância),
-  carregado no `main.lifespan` junto com `config_negocio`.
+- **Os textos vivem só nos arquivos de `prompt/` (`config_prompt.py`)**. A tela
+  `/painel/prompts` foi removida em 29/11/2026: ninguém usava, e um texto salvo nela passava
+  na frente do arquivo, então mudança de roteiro subia e não valia. `config_prompt.texto(chave)`
+  lê o arquivo; mudar texto (inclusive o contrato) é editar o arquivo e fazer deploy. No startup,
+  `avisar_textos_orfaos` loga WARNING se sobrou texto salvo no banco, que deixou de valer.
 
 ### Follow-up de lead parado (Frente 2 — `seguimento.py` + `routers/tasks.py`)
 - Um **cron externo** bate em `POST /tasks/seguimentos` (protegido por `TASKS_TOKEN`,
@@ -632,8 +658,7 @@ Decisões do Victor, registradas em `docs/demandas/09-BACKLOG-ROTEIRO.md` (item 
   o preço; na resposta seguinte, se ela chegou contando sofrimento); pergunta da
   deficiência só quando a pessoa menciona; "Perfeito!"/"Ótimo!" liberados; emoji
   proibido sempre.
-- ⚠️ Texto salvo em `/painel/prompts` tem prioridade sobre os arquivos: se houver,
-  as mudanças de roteiro só valem depois de "Resetar" lá.
+- Os textos de roteiro valem pelo arquivo em `prompt/`; não há mais versão salva pelo painel.
 
 ### Revisão da fala antes do envio (`revisao.py`) — 24/11/2026
 Ideia tirada do Parlant (que **não** foi adotado: ver a análise na conversa de

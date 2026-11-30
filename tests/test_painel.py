@@ -14,7 +14,7 @@ from app.config import settings
 from app.database import Base, get_db
 from app.main import app
 from app.models import Conversa, Mensagem, Midia
-from app.services import config_negocio, config_prompt, hamilton_client
+from app.services import config_negocio, hamilton_client
 from app.services import midia as midia_service
 from app.services import painel as painel_service
 from app.services import usuarios
@@ -22,18 +22,15 @@ from app.services import usuarios
 
 @pytest.fixture(autouse=True)
 def _isola_cache_de_config():
-    """`config_negocio._cache` e `config_prompt._cache` são globais (1 instância).
+    """`config_negocio._cache` é global (1 instância).
 
     Snapshot + restaura, em vez de `clear()`: um cache vazio é estado impossível
     em produção (é populado no startup) e faria `valores()` estourar KeyError.
     """
     snap_neg = dict(config_negocio._cache)
-    snap_prompt = dict(config_prompt._cache)
     yield
     config_negocio._cache.clear()
     config_negocio._cache.update(snap_neg)
-    config_prompt._cache.clear()
-    config_prompt._cache.update(snap_prompt)
 
 
 class TestUrlHamiltonPaciente:
@@ -222,17 +219,6 @@ class TestListaEDetalhe:
         assert "Da primeira mensagem até a primeira sessão" not in resp.text
 
     @pytest.mark.asyncio
-    async def test_pagina_prompts_renderiza(self, ambiente):
-        client, _ = ambiente
-        await _login(client)
-        resp = await client.get("/painel/prompts")
-        assert resp.status_code == 200
-        assert "Textos da Sofia" in resp.text
-        # O botão existe sempre (escondido, ninguém achava); sem edição, desativado.
-        assert resp.text.count("Voltar ao original") >= 10
-        assert "A Sofia está usando o <strong>texto original</strong>" in resp.text
-
-    @pytest.mark.asyncio
     async def test_pagina_acompanhamento_renderiza(self, ambiente):
         client, maker = ambiente
         await _login(client)
@@ -376,18 +362,18 @@ class TestConfigZeroDesliga:
     `min="1"` e o servidor descartava com `if n > 0`."""
 
     @pytest.mark.asyncio
-    async def test_salva_zero_no_desconto_maximo(self, ambiente):
+    async def test_salva_zero_no_piso_da_mensalidade(self, ambiente):
         client, _ = ambiente
         await _login(client)
-        original = config_negocio.valor("desconto_maximo_pct")
+        original = config_negocio.valor("preco_terapia_minimo")
         try:
             campos = {c: "1" for c, v in config_negocio.CAMPOS.items() if v[2] == "int"}
-            campos["desconto_maximo_pct"] = "0"
+            campos["preco_terapia_minimo"] = "0"
             resp = await client.post("/painel/config", data=campos)
             assert resp.status_code == 303
-            assert config_negocio.valor("desconto_maximo_pct") == 0
+            assert config_negocio.valor("preco_terapia_minimo") == 0
         finally:
-            config_negocio._cache["desconto_maximo_pct"] = original
+            config_negocio._cache["preco_terapia_minimo"] = original
 
     @pytest.mark.asyncio
     async def test_negativo_continua_descartado(self, ambiente):
@@ -785,7 +771,6 @@ class TestPaginasDoPainel:
             "/painel/conversas?filtro=cadastrados",
             "/painel/conversas?busca=oi&ordem=nome&dir=asc",
             "/painel/config",
-            "/painel/prompts",
             "/painel/metricas",
             "/painel/fragment/conversas",
         ],
@@ -830,7 +815,6 @@ class TestPaginasDoPainel:
             "/painel/conversas",
             "/painel/config",
             "/painel/metricas",
-            "/painel/prompts",
         ):
             assert (await client.get(url)).status_code == 303, url
 
@@ -919,29 +903,15 @@ class TestAcoesDoPainel:
         assert resp.status_code == 200
 
 
-class TestPromptsEditaveis:
+class TestEdicaoDePromptSaiu:
     @pytest.mark.asyncio
-    async def test_salvar_e_resetar_prompt(self, ambiente):
-        client, maker = ambiente
-        await _login(client)
-        padrao = config_prompt.padrao("prompt_sistema")
-        resp = await client.post(
-            "/painel/prompts/prompt_sistema", data={"texto": "PROMPT CUSTOMIZADO"}
-        )
-        assert resp.status_code == 303
-        assert config_prompt.texto("prompt_sistema") == "PROMPT CUSTOMIZADO"
-        assert config_prompt.customizado("prompt_sistema")
-
-        await client.post("/painel/prompts/prompt_sistema/resetar")
-        assert config_prompt.texto("prompt_sistema") == padrao
-        assert not config_prompt.customizado("prompt_sistema")
-
-    @pytest.mark.asyncio
-    async def test_chave_desconhecida_e_ignorada(self, ambiente):
+    async def test_a_tela_e_as_rotas_nao_existem_mais(self, ambiente):
         client, _ = ambiente
         await _login(client)
-        resp = await client.post("/painel/prompts/inexistente", data={"texto": "x"})
-        assert resp.status_code == 303  # redireciona, não explode
+        assert (await client.get("/painel/prompts")).status_code == 404
+        resp = await client.post("/painel/prompts/prompt_sistema", data={"texto": "x"})
+        assert resp.status_code in (404, 405)
+        assert "/painel/prompts" not in (await client.get("/painel/config")).text
 
 
 class TestCobrancaResolvidaEReabrir:

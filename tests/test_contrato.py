@@ -236,61 +236,6 @@ class TestPromptDaCobranca:
         assert "ontrato" not in cobranca.montar_prompt(conversa, "https://x/p/1", {})
 
 
-class TestPreviaNoPainel:
-    """ "Ver como fica": o mesmo renderizador do contrato de verdade, com dados falsos."""
-
-    @pytest.mark.asyncio
-    async def test_baixa_o_docx(self, session):
-        from httpx import ASGITransport, AsyncClient
-
-        from app.main import app
-
-        cliente = AsyncMock()
-        cliente.previa_contrato.return_value = b"PK\x03\x04fake-docx"
-        with patch.object(hamilton_client, "get_hamilton_client", return_value=cliente):
-            transport = ASGITransport(app=app)
-            async with AsyncClient(transport=transport, base_url="http://t") as http:
-                http.cookies.set("session", _sessao_valida())
-                resp = await http.post(
-                    "/painel/prompts/prompt_contrato/previa",
-                    data={"texto": "CONTRATO {{PAC_NOME}}"},
-                    headers={"Origin": "http://t"},
-                )
-
-        assert resp.status_code == 200
-        assert resp.content.startswith(b"PK")
-        assert "contrato-previa.docx" in resp.headers["content-disposition"]
-
-    @pytest.mark.asyncio
-    async def test_prompt_comum_nao_tem_previa(self, session):
-        from httpx import ASGITransport, AsyncClient
-
-        from app.main import app
-
-        transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="http://t") as http:
-            http.cookies.set("session", _sessao_valida())
-            resp = await http.post(
-                "/painel/prompts/prompt_sistema/previa",
-                data={"texto": "x"},
-                headers={"Origin": "http://t"},
-            )
-        assert resp.status_code == 404
-
-
-def _sessao_valida() -> str:
-    """Cookie de sessão assinado, como o `/login` emite."""
-    import base64
-    import json
-
-    from itsdangerous import TimestampSigner
-
-    from app.config import settings
-
-    dados = base64.b64encode(json.dumps({"usuario": settings.painel_user}).encode())
-    return TimestampSigner(str(settings.secret_key)).sign(dados).decode()
-
-
 class TestTelaHoje:
     @pytest.mark.asyncio
     async def test_contrato_pendente_aparece(self, session):

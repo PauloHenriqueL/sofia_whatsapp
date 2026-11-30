@@ -101,12 +101,17 @@ class Settings(BaseSettings):
     # Valores de negócio (mudáveis no Render, sem mexer no código). São injetados
     # no que a Sofia fala via llm_client.carregar_system_prompt().
     preco_terapia_mensal: int = 250
+    # Clínica Allos: só psicólogos formados, escolhidos pela Allos. Mensalidade
+    # própria, sem valor social. A Sofia fala dela quando perguntam por formado.
+    preco_clinica_allos: int = 500
     preco_neuro: int = 1000
     parcelas_max: int = 5
-    # Desconto máximo que a Sofia pode oferecer sozinha na mensalidade da terapia,
-    # em %. Vale só pra terapia: na neuroavaliação quem negocia é a Amanda, na
-    # reunião. 0 desliga o desconto e toda objeção de preço vai pra Thainá.
-    desconto_maximo_pct: int = 10
+    # Menor mensalidade que a Sofia pode fazer sozinha na terapia, em reais.
+    # Abaixo disso quem analisa é a coordenadora. Vale só pra clínica de formação:
+    # na neuro quem negocia é a diretora, e a Clínica Allos não tem valor menor.
+    # 0 desliga: toda objeção de preço vai pra coordenadora. (Até 29/11/2026 era
+    # um percentual, 10%, que em produção não foi aceito nenhuma das 3 vezes.)
+    preco_terapia_minimo: int = 200
     followup_horas: int = 20  # retorno automático de lead parado (Frente 2)
 
     # Database

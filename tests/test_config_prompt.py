@@ -1,4 +1,4 @@
-"""Testes dos prompts editáveis no painel (config_prompt)."""
+"""Testes dos textos da Sofia (config_prompt): o arquivo é a única fonte."""
 
 import pytest
 import pytest_asyncio
@@ -19,21 +19,11 @@ async def session():
     await engine.dispose()
 
 
-@pytest.fixture(autouse=True)
-def _limpa_cache():
-    # O _cache é global; restaura no fim pra não vazar entre testes.
-    snap = dict(config_prompt._cache)
-    yield
-    config_prompt._cache.clear()
-    config_prompt._cache.update(snap)
-
-
 class TestContratoComoTextoPadrao:
     """O contrato não é prompt: é o documento que o paciente assina (Demanda E).
 
-    Estes testes vigiam o **padrão de fábrica** (o que o botão "Resetar" restaura).
-    Se alguém apagar um marcador do arquivo, todo contrato futuro que não estiver
-    customizado no painel sai sem aquele dado — e o Hamilton, que renderiza,
+    Estes testes vigiam o arquivo, que é a única fonte do texto. Se alguém apagar
+    um marcador dele, todo contrato futuro sai sem aquele dado — e o Hamilton, que renderiza,
     recusa. Falhar aqui é muito mais barato.
     """
 
@@ -73,34 +63,33 @@ class TestContratoComoTextoPadrao:
 
 
 class TestConfigPrompt:
-    def test_texto_usa_o_arquivo_por_padrao(self):
+    def test_texto_e_sempre_o_arquivo(self):
         t = config_prompt.texto("prompt_sistema")
         assert "Sofia" in t
-        assert t == config_prompt.padrao("prompt_sistema")  # == conteúdo do arquivo
-        assert config_prompt.customizado("prompt_sistema") is False
+        assert t == config_prompt.padrao("prompt_sistema")
+        # E é ele que o modelo recebe (os tokens {{...}} são trocados depois).
+        assert t[:20] in llm_client.carregar_system_prompt()
 
     @pytest.mark.asyncio
-    async def test_salvar_vira_override_e_reflete_no_system_prompt(self, session):
-        await config_prompt.salvar(session, "prompt_sistema", "PROMPT DE TESTE CUSTOMIZADO")
-        assert config_prompt.texto("prompt_sistema") == "PROMPT DE TESTE CUSTOMIZADO"
-        assert config_prompt.customizado("prompt_sistema") is True
-        # O que o modelo recebe passa a usar o texto editado.
-        assert "PROMPT DE TESTE CUSTOMIZADO" in llm_client.carregar_system_prompt()
+    async def test_texto_salvo_no_banco_nao_vale_mais_e_e_avisado(self, session, caplog):
+        """A tela `/painel/prompts` saiu. O que ficou salvo por ela não pode
+        valer em silêncio nem sumir em silêncio: é ignorado e vai pro log."""
+        from app.models import Configuracao
+
+        session.add(Configuracao(chave="prompt_contrato", valor="CONTRATO ANTIGO DO PAINEL"))
+        session.add(Configuracao(chave="preco_terapia", valor="250"))  # não é texto: fora
+        await session.commit()
+
+        with caplog.at_level("WARNING"):
+            orfaos = await config_prompt.avisar_textos_orfaos(session)
+
+        assert orfaos == ["prompt_contrato"]
+        assert config_prompt.texto("prompt_contrato") == config_prompt.padrao("prompt_contrato")
+        assert "prompt_contrato" in caplog.text
+        assert "CONTRATO ANTIGO" not in caplog.text  # o conteúdo não vai pro log
 
     @pytest.mark.asyncio
-    async def test_resetar_volta_pro_padrao(self, session):
-        await config_prompt.salvar(session, "prompt_base", "base custom")
-        assert config_prompt.customizado("prompt_base") is True
-        await config_prompt.resetar(session, "prompt_base")
-        assert config_prompt.customizado("prompt_base") is False
-        assert config_prompt.texto("prompt_base") == config_prompt.padrao("prompt_base")
-
-    @pytest.mark.asyncio
-    async def test_salvar_igual_ao_original_nao_congela(self, session):
-        """"Salvar" sem mudança criava uma cópia "editada" que escondia toda
-        atualização futura do arquivo. Agora vira reset (inclusive com o \r\n
-        que o navegador manda no <textarea>)."""
-        await config_prompt.salvar(session, "prompt_base", "base custom")
-        original = config_prompt.padrao("prompt_base").replace("\n", "\r\n") + "\r\n"
-        await config_prompt.salvar(session, "prompt_base", original)
-        assert config_prompt.customizado("prompt_base") is False
+    async def test_sem_texto_salvo_nao_avisa(self, session, caplog):
+        with caplog.at_level("WARNING"):
+            assert await config_prompt.avisar_textos_orfaos(session) == []
+        assert caplog.text == ""

@@ -293,11 +293,10 @@ async def principal(base_url: str, numero: str, espera: float) -> None:
     # NESTE processo, não no uvicorn — e o cache de configuração só é populado no
     # startup da app. Sem isto, o script lê os padrões do código e reporta
     # "desligado no painel" para chaves que estão ligadas no banco.
-    from app.services import config_negocio, config_prompt
+    from app.services import config_negocio
 
     async with async_session() as db:
         await config_negocio.carregar_do_banco(db)
-        await config_prompt.carregar_do_banco(db)
 
     desde_id = await _ultimo_id(numero)
     while True:

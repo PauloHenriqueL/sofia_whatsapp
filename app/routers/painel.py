@@ -15,7 +15,6 @@ from app.services import (
     acompanhamento,
     cadastro,
     config_negocio,
-    config_prompt,
     contato,
     hamilton_client,
     llm_client,
@@ -423,7 +422,7 @@ async def salvar_config(request: Request, db: AsyncSession = Depends(get_db)):
         except (TypeError, ValueError):
             continue
         # `>= 0`, não `> 0`: quatro campos documentam "0 desliga"
-        # (`desconto_maximo_pct` e os três `alerta_nota_*`) e o filtro antigo
+        # (`preco_terapia_minimo` e os três `alerta_nota_*`) e o filtro antigo
         # tornava esses desligamentos INATINGÍVEIS pelo painel — nem forçando o
         # POST. Negativo continua descartado (não significa nada em nenhum campo).
         if n >= 0:
@@ -443,71 +442,6 @@ async def pagina_metricas(request: Request, db: AsyncSession = Depends(get_db)):
     return templates.TemplateResponse(
         "painel_metricas.html",
         {"request": request, "m": m, "aba_ativa": "metricas"},
-    )
-
-
-@router.get("/prompts")
-async def pagina_prompts(request: Request, salvo: str = ""):
-    prompts = [
-        {
-            "chave": chave,
-            "rotulo": p.rotulo,
-            "vai_pro_bot": p.vai_pro_bot,
-            "destino": p.destino,
-            "texto": config_prompt.texto(chave),
-            "customizado": config_prompt.customizado(chave),
-        }
-        for chave, p in config_prompt.PROMPTS.items()
-    ]
-    return templates.TemplateResponse(
-        "painel_prompts.html",
-        {"request": request, "prompts": prompts, "salvo": salvo, "aba_ativa": "config"},
-    )
-
-
-@router.post("/prompts/{chave}")
-async def salvar_prompt(chave: str, texto: str = Form(...), db: AsyncSession = Depends(get_db)):
-    if chave in config_prompt.PROMPTS:
-        await config_prompt.salvar(db, chave, texto)
-    return RedirectResponse(f"/painel/prompts?salvo={chave}", status_code=303)
-
-
-@router.post("/prompts/{chave}/resetar")
-async def resetar_prompt(chave: str, db: AsyncSession = Depends(get_db)):
-    if chave in config_prompt.PROMPTS:
-        await config_prompt.resetar(db, chave)
-    return RedirectResponse(f"/painel/prompts?salvo={chave}", status_code=303)
-
-
-@router.post("/prompts/{chave}/previa")
-async def previa_documento(chave: str, texto: str = Form(...)):
-    """Baixa o documento montado com o texto que está na tela, sem salvar nada.
-
-    Só faz sentido pro contrato (`destino == "documento"`). Serve pra duas coisas
-    com o mesmo código: quem edita vê o resultado **antes** de valer, e quem
-    revisa o texto lê num `.docx`, não num campo de texto.
-
-    Quem renderiza é o Hamilton — é ele que tem o `python-docx` e é ele que vai
-    gerar o documento de verdade. Usar o mesmo caminho aqui é o que garante que a
-    prévia mostre o que o paciente vai receber, e não uma aproximação.
-    """
-    campo = config_prompt.PROMPTS.get(chave)
-    if campo is None or campo.destino != "documento":
-        raise HTTPException(status_code=404, detail="Não há prévia pra este texto")
-    try:
-        arquivo = await hamilton_client.get_hamilton_client().previa_contrato(texto)
-    except hamilton_client.HamiltonError as exc:
-        logger.error("Prévia do contrato falhou: %s", exc)
-        raise HTTPException(
-            status_code=502, detail="Não consegui montar a prévia agora. Tente de novo."
-        ) from exc
-    return Response(
-        content=arquivo,
-        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        headers={
-            "Content-Disposition": 'attachment; filename="contrato-previa.docx"',
-            "X-Content-Type-Options": "nosniff",
-        },
     )
 
 

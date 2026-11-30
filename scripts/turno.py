@@ -39,11 +39,10 @@ async def principal(base_url: str, numero: str, partes: list[str], espera: float
             "Rode com HAMILTON_API_URL=http://localhost:8001."
         )
 
-    from app.services import config_negocio, config_prompt
+    from app.services import config_negocio
 
     async with async_session() as db:
         await config_negocio.carregar_do_banco(db)
-        await config_prompt.carregar_do_banco(db)
 
     texto = " ".join(partes).strip()
     desde_id = await conversar._ultimo_id(numero)

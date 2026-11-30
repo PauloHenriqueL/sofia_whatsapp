@@ -95,7 +95,7 @@ class TestServiceWorkerNaoCacheiaDadoDePaciente:
 
     @pytest.fixture
     def codigo(self):
-        return SW.read_text()
+        return SW.read_text(encoding="utf-8")
 
     def _sem_comentarios(self, codigo: str) -> str:
         linhas = []
@@ -191,7 +191,7 @@ class TestBotaoInstalar:
         assert "data-instalar" not in formulario
 
     def test_topo_tem_o_botao_e_ele_nasce_escondido(self):
-        botao = self._botao((self.TEMPLATES / "_topbar.html").read_text())
+        botao = self._botao((self.TEMPLATES / "_topbar.html").read_text(encoding="utf-8"))
         assert " hidden" in botao and 'type="button"' in botao
 
     def test_botao_do_topo_escapa_das_regras_que_escondem_no_celular(self):
@@ -203,7 +203,7 @@ class TestBotaoInstalar:
         import re
 
         # Sem os comentários do Jinja: eles citam "<form>" ao explicar a regra.
-        topo = re.sub(r"\{#.*?#\}", "", (self.TEMPLATES / "_topbar.html").read_text(), flags=re.S)
+        topo = re.sub(r"\{#.*?#\}", "", (self.TEMPLATES / "_topbar.html").read_text(encoding="utf-8"), flags=re.S)
         assert "muted" not in self._botao(topo)
         inicio = topo.index('class="topbar-right"')
         trecho = topo[inicio : topo.index("data-instalar")]
@@ -211,7 +211,7 @@ class TestBotaoInstalar:
 
     def test_css_garante_que_hidden_esconde(self):
         """`.btn { display:inline-flex }` vence o `hidden` do navegador."""
-        css = (ESTATICO / "allos.css").read_text()
+        css = (ESTATICO / "allos.css").read_text(encoding="utf-8")
         assert "[data-instalar][hidden] { display:none !important; }" in css
 
     def test_script_e_servido_e_carregado_sem_defer(self, client, login):
@@ -224,7 +224,7 @@ class TestBotaoInstalar:
 
     def test_script_espera_o_aviso_do_navegador(self):
         """Sem detecção de aparelho: quem decide é o `beforeinstallprompt`."""
-        codigo = (ESTATICO / "instalar.js").read_text()
+        codigo = (ESTATICO / "instalar.js").read_text(encoding="utf-8")
         assert "beforeinstallprompt" in codigo and "appinstalled" in codigo
         assert "userAgent" not in codigo
 

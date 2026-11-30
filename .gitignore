@@ -82,3 +82,6 @@ npm-debug.log
 
 # Capturas do Playwright MCP (validação de tela)
 .playwright-mcp/
+
+# Conversas reais exportadas para análise (dado de paciente, mesmo anonimizado)
+laboratorio/reais/
