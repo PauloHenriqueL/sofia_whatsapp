@@ -388,6 +388,20 @@ class TestListaDoModoTeste:
 
 class TestConferencia:
     @pytest.mark.asyncio
+    async def test_numero_em_modo_teste_nao_e_remarcado_pelo_cron(self, sofia, hamilton):
+        # 29/11/2026: a conversa nova do teste virava "terapeuta" na rodada
+        # seguinte e a Sofia parava de atender no meio do teste.
+        tacia = await _nova(sofia, TACIA)
+        config_negocio._cache["numeros_modo_teste"] = TACIA
+        try:
+            async with sofia.banco() as s:
+                resumo = await contato.conferir(s)
+        finally:
+            config_negocio._cache["numeros_modo_teste"] = ""
+        assert resumo["conferidas"] == 0
+        assert (await _ler(sofia, tacia)).eh_terapeuta is False
+
+    @pytest.mark.asyncio
     async def test_marca_quem_o_hamilton_reconhece_e_registra_quem_nao(self, sofia, hamilton):
         tacia = await _nova(sofia, TACIA)
         paciente = await _nova(sofia, PACIENTE)

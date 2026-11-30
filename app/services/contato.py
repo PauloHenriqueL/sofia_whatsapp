@@ -206,6 +206,11 @@ async def conferir(db: AsyncSession, limite: int = CONFERIDAS_POR_RODADA) -> dic
     for conversa in pendentes:
         if time.monotonic() > prazo:
             break  # o resto fica para a próxima rodada
+        if em_modo_teste(conversa.numero_whatsapp):
+            # Número da equipe testando como paciente. Sem isto, a conversa
+            # nova do teste virava "terapeuta" na rodada seguinte do cron e a
+            # Sofia parava de atender no meio do teste (29/11/2026).
+            continue
         try:
             achado = await cliente.terapeuta_por_telefone(conversa.numero_whatsapp)
         except hamilton_client.HamiltonError as exc:
