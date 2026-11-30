@@ -96,7 +96,9 @@ async def _rodar(
     # Injeta o Hamilton falso e o cliente LLM contabilizado nos dois singletons.
     # `app/` não é tocado: a costura é o `lru_cache`, que existe justamente pra
     # ser o ponto único de troca.
-    falso = HamiltonFalso()
+    # `fichas_no_hamilton` na persona: o número dela já tem cadastro (paciente
+    # que volta a escrever). Sem a chave, a base começa vazia.
+    falso = HamiltonFalso(fichas=persona.get("fichas_no_hamilton"))
     hamilton_client.get_hamilton_client.cache_clear()
     hamilton_client.get_hamilton_client = lambda: falso  # type: ignore[assignment]
     captacao.limpar()  # o cache de captações é de módulo; começa limpo

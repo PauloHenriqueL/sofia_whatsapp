@@ -35,8 +35,10 @@ class HamiltonFalso:
     seguir testando um caminho que não existe.
     """
 
-    def __init__(self, captacoes: list[dict] | None = None) -> None:
+    def __init__(self, captacoes: list[dict] | None = None, fichas: list[dict] | None = None) -> None:
         self._captacoes = captacoes if captacoes is not None else carregar_captacoes()
+        # Fichas que já existem para o número da persona (ver `reconhecimento.py`).
+        self._fichas = list(fichas or [])
         self._proximo_id = 90001
         # O diário é a evidência que vai pro relatório.
         self.chamadas: list[dict[str, Any]] = []
@@ -49,7 +51,10 @@ class HamiltonFalso:
 
     async def buscar_paciente_por_telefone(self, telefone: str | None) -> list[dict]:
         self._registrar("buscar_paciente_por_telefone", telefone=telefone)
-        return []  # laboratório sempre começa com base vazia: todo mundo é novo
+        # Sem `fichas_no_hamilton` na persona a base é vazia: todo mundo é novo.
+        # Com ela, devolve as fichas na primeira forma do número consultada.
+        fichas, self._fichas = self._fichas, []
+        return fichas
 
     async def criar_paciente(self, dados: dict) -> dict:
         # Guarda o payload REAL que iria pro Hamilton (com vlr_sessao, captação,

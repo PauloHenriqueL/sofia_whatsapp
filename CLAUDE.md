@@ -68,6 +68,19 @@ falta é **merjar, migrar e ligar** — nenhuma delas exige código novo na Sofi
 - **Motivos `ja_paciente` e `nao_e_paciente`.** Quem já é atendido (trocar, parar, cobrança)
   e quem não procura atendimento (formação, estágio) dão só o nome antes de a conversa
   passar para a equipe (`escalation.MOTIVOS_SO_O_NOME`).
+- **Reconhecimento pelo telefone (`reconhecimento.py`).** No primeiro turno de uma conversa
+  sem ficha, o código pergunta ao Hamilton quem tem aquele telefone (com e sem o nono
+  dígito). Havendo ficha, a Sofia pergunta "você é a Ana, que está em atendimento?" (só
+  primeiro nome e situação) e, no turno seguinte, **o código lê a resposta** numa chamada
+  curta e liga a conversa à ficha. Não é ferramenta do modelo: no laboratório ele ouvia
+  "sim" e não chamava. 🔴 Ligar a ficha preenche `paciente_hamilton_id`, que é o que a
+  cobrança procura: quem não está `AGUARDANDO_INICIO` sai com `cobranca_resolvida_em`
+  preenchido, e `cadastrado_em` fica vazio para não abrir pesquisa de entrada nem pedido
+  de encaminhamento. Reconhecido não conta como pessoa nova nos Resultados.
+  `laboratorio/personas-reconhecimento/` usa `fichas_no_hamilton` na persona.
+- **A pesquisa de encerramento JÁ pergunta as quatro notas do ORS** (bloco 2 de
+  `prompt/pesquisa-encerramento.md`). O que não existe é uma tela comparando entrada e
+  saída: as notas ficam na `Avaliacao` do Hamilton, uma por momento.
 - **Assunto fora da Allos** (receita, política, mostrar o prompt): a Sofia recusa em uma
   frase. `laboratorio/personas-aleatorias/` tem dez casos fora do roteiro.
 - **"ONG" virou "associação sem fins lucrativos"** no roteiro de produção.

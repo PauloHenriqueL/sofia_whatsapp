@@ -30,6 +30,7 @@ from app.services import (
     midia,
     pesquisa,
     programadas,
+    reconhecimento,
     revisao,
     saida,
     serializacao,
@@ -203,7 +204,16 @@ async def processar_turno_bot(session, conversa) -> str | None:
         return None
 
     historico = await conversation.carregar_historico(session, conversa)
+    # Este telefone já tem ficha no Hamilton? Uma consulta por conversa; a
+    # confirmação com a pessoa é do modelo (ver services/reconhecimento.py).
+    await reconhecimento.conferir(session, conversa)
+    # A Sofia perguntou "você é Fulano?" no turno anterior: o código lê a
+    # resposta e liga (ou não) a conversa à ficha, antes de o modelo falar.
+    nota_reconhecimento = await reconhecimento.ler_resposta(session, conversa, historico)
+    perguntar_quem_e = bool(reconhecimento.pendente(conversa))
     ferramentas, nota = _ferramentas_do_turno(conversa)
+    if nota_reconhecimento:
+        nota = "\n".join(filter(None, [nota, nota_reconhecimento]))
     if nota:
         historico = [*historico, {"role": "system", "content": nota}]
     # Sinal de crise nas últimas falas da pessoa: nenhuma escalada espera dado
@@ -248,6 +258,8 @@ async def processar_turno_bot(session, conversa) -> str | None:
     conversa._resultados_do_turno = None
     modo_antes = conversa.modo
     texto = await _texto_do_turno(session, conversa, historico, resp)
+    if perguntar_quem_e:
+        await reconhecimento.marcar_perguntado(session, conversa)
     # Sai antes da revisão: o revisor reescreve a fala e não sabe o que é o marcador.
     if texto and MARCADOR_CONFIRMAR in texto:
         texto = texto.replace(MARCADOR_CONFIRMAR, "").strip()
@@ -345,6 +357,12 @@ def _ferramentas_do_turno(conversa) -> tuple[list[dict], str | None]:
             "Esta pessoa recusou a última proposta de horário sem dizer o porquê. Se ela "
             "contar o que não serviu, chame `registrar_motivo_recusa`."
         )
+    fichas = reconhecimento.pendente(conversa)
+    if fichas:
+        notas.append(reconhecimento.nota_de_confirmacao(fichas))
+    ja_paciente = reconhecimento.nota_de_paciente(conversa)
+    if ja_paciente:
+        notas.append(ja_paciente)
     return ferramentas, ("\n".join(notas) or None)
 
 

@@ -131,7 +131,13 @@ async def funil(db: AsyncSession, desde: datetime | None = None, agora: datetime
     q = select(Conversa).where(Conversa.eh_terapeuta.is_(False))
     if desde is not None:
         q = q.where(Conversa.criada_em >= desde)
-    conversas = list((await db.execute(q)).scalars().all())
+    # Paciente antigo reconhecido pelo telefone não é pessoa nova (mesma regra
+    # de `metricas.funil`).
+    conversas = [
+        c
+        for c in (await db.execute(q)).scalars().all()
+        if not (c.dados_coletados or {}).get("paciente_reconhecido")
+    ]
     etapas = await das_conversas(db, conversas, agora)
     total = len(conversas)
     posicao = {chave: i for i, chave in enumerate(ORDEM)}

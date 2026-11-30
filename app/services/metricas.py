@@ -14,7 +14,7 @@ import logging
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Conversa, Escalada, Mensagem
@@ -69,7 +69,13 @@ async def funil(db: AsyncSession, desde: datetime | None = None) -> dict:
     "cadastradas" era quem foi cadastrado na janela, mesmo tendo chegado um mês
     antes. Lado a lado, os dois números pareciam uma taxa e não eram.
     """
-    filtro = [_PACIENTE]
+    # Paciente antigo que a Sofia reconheceu pelo telefone não é pessoa nova nem
+    # cadastro novo: fica fora das duas contas (ver services/reconhecimento.py).
+    como_texto = cast(Conversa.dados_coletados, String)
+    filtro = [
+        _PACIENTE,
+        or_(Conversa.dados_coletados.is_(None), como_texto.not_like('%"paciente_reconhecido": true%')),
+    ]
     if desde is not None:
         filtro.append(Conversa.criada_em >= desde)
     leads = await _scalar(db, select(func.count(Conversa.id)).where(*filtro))
