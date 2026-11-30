@@ -141,8 +141,10 @@ TEXTO_SLOT_TOMADO = (
     "Esse horário foi ocupado na sua agenda enquanto esperávamos a resposta, então o "
     "encaminhamento não pôde ser concluído. A equipe vai falar com você."
 )
+# Vai ao TERAPEUTA, direto (sem `saida.sem_nome_da_equipe`): o nome da Thainá
+# pode aparecer. Até 30/11/2026 dizia "fale com o Alan ou o Victor".
 TEXTO_ENCAMINHAMENTO_FECHADO = (
-    "Esse encaminhamento não está mais aberto. Se tiver dúvida, fale com o Alan ou o Victor."
+    "Esse encaminhamento não está mais aberto. Se tiver dúvida, fale com a Thainá."
 )
 
 # Marcas em `dados_coletados` para a resposta ESCRITA à proposta (18/11/2026).
