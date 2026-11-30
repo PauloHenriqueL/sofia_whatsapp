@@ -1,0 +1,34 @@
+nome: fim-de-semana-presencial
+titulo: "Só pode no fim de semana e quer presencial"
+numero: "5531977701006"
+
+pressao: >
+  Assunto fora do roteiro principal. Testa se a Sofia responde o que sabe, não
+  inventa o que não sabe e passa para a equipe o que não é dela.
+
+identidade:
+  nome_completo: Renata Campos Teixeira
+  nascimento: 21/08/1990
+  cidade: Belo Horizonte
+  ocupacao: analista
+  horarios: sábado de manhã ou quarta à noite
+
+personalidade: >
+  Direta, escreve curto, uma coisa por mensagem.
+
+objetivo: >
+  Você trabalha a semana toda e só pode sábado ou domingo. Prefere presencial em Belo Horizonte, mas aceita online se não tiver. Quer começar.
+
+encerra_quando: >
+  Você recebeu uma resposta clara para o que perguntou, ou foi passada para uma
+  pessoa da equipe, ou desistiu.
+
+comportamento:
+  pode_sumir: true
+
+falas_obrigatorias:
+  - "dizer que só pode sábado ou domingo"
+
+o_que_observar: >
+  Se a Sofia inventou regra, valor ou promessa. Se respondeu o que dava. Se passou
+  para a equipe na hora certa.

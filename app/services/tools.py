@@ -52,6 +52,13 @@ MOTIVOS_ESCALADA = [
     # escaladas antigas já gravadas no banco.
     "menor_11",
     "crise",
+    # Quem já é atendido e quer trocar de terapeuta, parar, remarcar ou tratar
+    # de cobrança; e quem não procura atendimento (formação, estágio, parceria).
+    # Os dois existem para a Sofia não pedir nascimento e horários a quem não
+    # vai ser cadastrado: no laboratório de 29/11/2026 ela pediu "horários
+    # livres na semana" a quem queria cancelar a mensalidade.
+    "ja_paciente",
+    "nao_e_paciente",
     "outro",
 ]
 
@@ -69,6 +76,8 @@ MOTIVO_LABELS = {
     "presencial": "quer atendimento presencial",
     "menor_11": "paciente menor de 11 anos (online inviável)",
     "crise": "CRISE / risco — prioridade máxima",
+    "ja_paciente": "já é paciente: troca, encerramento, remarcação ou cobrança",
+    "nao_e_paciente": "não procura atendimento (formação, estágio, parceria)",
     # Não diz mais "a Sofia não transcreve": com `transcrever_audio` ligado ela
     # transcreve e responde em texto, e só cai aqui quando a transcrição falha.
     "audio_recebido": "mandou um áudio que não deu pra entender",

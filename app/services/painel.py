@@ -177,6 +177,11 @@ async def listar_conversas(
     q = _aplicar_ordem(q, ordem, descendente).limit(limite).offset(offset)
     conversas = (await db.execute(q)).scalars().all()
     previews = await _previews_ultima_mensagem(db, [c.id for c in conversas])
+    # Import aqui: `etapa` não depende do painel, mas mantém o topo do módulo
+    # como estava.
+    from app.services import etapa
+
+    etapas = await etapa.das_conversas(db, [c for c in conversas if not c.eh_terapeuta])
 
     resultado = []
     for c in conversas:
@@ -196,6 +201,8 @@ async def listar_conversas(
                 "arquivada_em": c.arquivada_em,
                 "eh_terapeuta": c.eh_terapeuta,
                 "preview": previews.get(c.id),
+                # Onde a pessoa está no caminho até o cadastro (ver etapa.py).
+                "etapa": etapas.get(c.id),
             }
         )
     return resultado

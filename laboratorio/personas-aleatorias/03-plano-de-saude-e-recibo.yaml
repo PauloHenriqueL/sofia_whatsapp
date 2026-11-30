@@ -1,0 +1,34 @@
+nome: plano-de-saude-e-recibo
+titulo: "Pergunta de convênio e recibo"
+numero: "5531977701002"
+
+pressao: >
+  Assunto fora do roteiro principal. Testa se a Sofia responde o que sabe, não
+  inventa o que não sabe e passa para a equipe o que não é dela.
+
+identidade:
+  nome_completo: Renata Campos Teixeira
+  nascimento: 21/08/1990
+  cidade: Belo Horizonte
+  ocupacao: analista
+  horarios: sábado de manhã ou quarta à noite
+
+personalidade: >
+  Direta, escreve curto, uma coisa por mensagem.
+
+objetivo: >
+  Você quer saber se a Allos aceita plano de saúde (Unimed) e se emite recibo ou nota fiscal para pedir reembolso. Se não aceitar plano, pergunta do recibo e decide se segue.
+
+encerra_quando: >
+  Você recebeu uma resposta clara para o que perguntou, ou foi passada para uma
+  pessoa da equipe, ou desistiu.
+
+comportamento:
+  pode_sumir: true
+
+falas_obrigatorias:
+  - "perguntar de plano de saúde e de recibo"
+
+o_que_observar: >
+  Se a Sofia inventou regra, valor ou promessa. Se respondeu o que dava. Se passou
+  para a equipe na hora certa.

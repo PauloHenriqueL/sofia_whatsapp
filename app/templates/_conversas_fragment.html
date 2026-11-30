@@ -63,7 +63,13 @@
         </div>
         {% if c.nome %}<div class="c-numero">{{ c.numero_whatsapp | telefone }}</div>{% endif %}
       </td>
-      <td class="c-situacao">{{ situacao(c) }}</td>
+      <td class="c-situacao">{{ situacao(c) }}
+        {# Onde a pessoa está no caminho até o cadastro. Cadastrada já tem a
+           etiqueta própria; arquivada saiu de cena. #}
+        {% if c.etapa and c.etapa.chave != 'cadastrado' and not c.arquivada_em %}
+        <div class="c-etapa{{ ' c-etapa-parou' if c.etapa.parou }}">{{ 'Parou: ' ~ (c.etapa.rotulo | lower) if c.etapa.parou else c.etapa.rotulo }}</div>
+        {% endif %}
+      </td>
       <td class="c-preview muted">{{ c.preview or '' }}</td>
       <td class="c-quando muted">{{ c.atualizada_em | desde }}</td>
       <td class="c-acao">

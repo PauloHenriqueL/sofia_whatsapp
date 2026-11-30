@@ -37,6 +37,33 @@
     </div>
   </div>
 
+  {# Onde as pessoas ficam pelo caminho. O funil de cima diz quantas viraram
+     cadastro; este diz em que passo as outras pararam. #}
+  {% if m.etapas and m.etapas.total %}
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-topo">
+      <h2><i class="bi bi-signpost-split"></i> Onde as pessoas param</h2>
+      <div class="nota">Das {{ m.etapas.total }} pessoas que chegaram nos últimos 30 dias, até onde cada
+        uma foi. Lido das falas da Sofia: quem ouviu um valor, quem recebeu o pedido de dados, quem
+        chegou à confirmação.</div>
+    </div>
+    <div class="card-corpo">
+      {% for p in m.etapas.passos %}
+      <div class="conversao-linha">
+        <span class="conversao-periodo">{{ p.rotulo | capitalize }}</span>
+        <span class="conversao-conta">{{ p.quantas }} de {{ m.etapas.total }}</span>
+        <span class="bar-track" role="img" aria-label="{{ p.pct }}%"><span class="bar-fill" style="width:{{ p.pct }}%"></span></span>
+        <span class="conversao-taxa">{{ p.pct }}%</span>
+      </div>
+      {% endfor %}
+      <p class="muted" style="margin:14px 0 0; font-size:13.5px">
+        Pararam de responder (a última mensagem foi nossa, há mais de 2 horas):
+        {% for p in m.etapas.pararam %}<strong>{{ p.quantas }}</strong> em "{{ p.rotulo | lower }}"{{ ", " if not loop.last else "." }}{% endfor %}
+      </p>
+    </div>
+  </div>
+  {% endif %}
+
   <div class="kpi-grid">
     <div class="kpi">
       <div class="num">{{ m.autonomia }}%</div>

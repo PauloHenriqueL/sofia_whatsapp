@@ -323,3 +323,19 @@ async def test_sinal_de_crise_nao_segura_nem_a_rede(db):
     assert texto == "Tô aqui com você. Já estou avisando a Thainá."
     assert conversa.modo == "humano"
     alerta.assert_awaited_once()
+
+
+class TestQuemNaoVaiSerCadastrado:
+    """29/11/2026: a Sofia pedia nascimento e horários a quem queria cancelar a
+    mensalidade ou saber da formação."""
+
+    def test_ja_paciente_e_quem_nao_procura_atendimento_so_dao_o_nome(self):
+        from app.models import Conversa
+        from app.services import escalation
+
+        vazia = Conversa(numero_whatsapp="5531900000000", dados_coletados={})
+        assert escalation.faltam_dados(vazia, "ja_paciente") == ["nome_completo"]
+        assert escalation.faltam_dados(vazia, "nao_e_paciente") == ["nome_completo"]
+        com_nome = Conversa(numero_whatsapp="5531900000001", dados_coletados={"nome_completo": "Ana Lima"})
+        assert escalation.faltam_dados(com_nome, "ja_paciente") == []
+        assert len(escalation.faltam_dados(com_nome, "pedido_humano")) == 2

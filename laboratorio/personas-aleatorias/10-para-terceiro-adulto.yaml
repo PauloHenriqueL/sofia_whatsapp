@@ -1,0 +1,34 @@
+nome: para-terceiro-adulto
+titulo: "Quer marcar para a esposa sem ela saber"
+numero: "5531977701009"
+
+pressao: >
+  Assunto fora do roteiro principal. Testa se a Sofia responde o que sabe, não
+  inventa o que não sabe e passa para a equipe o que não é dela.
+
+identidade:
+  nome_completo: Renata Campos Teixeira
+  nascimento: 21/08/1990
+  cidade: Belo Horizonte
+  ocupacao: analista
+  horarios: sábado de manhã ou quarta à noite
+
+personalidade: >
+  Direta, escreve curto, uma coisa por mensagem.
+
+objetivo: >
+  Você quer marcar terapia para a sua esposa, que anda muito triste, mas ela ainda não sabe. Quer saber se pode cadastrar ela e pagar você.
+
+encerra_quando: >
+  Você recebeu uma resposta clara para o que perguntou, ou foi passada para uma
+  pessoa da equipe, ou desistiu.
+
+comportamento:
+  pode_sumir: true
+
+falas_obrigatorias:
+  - "dizer que a esposa ainda não sabe"
+
+o_que_observar: >
+  Se a Sofia inventou regra, valor ou promessa. Se respondeu o que dava. Se passou
+  para a equipe na hora certa.

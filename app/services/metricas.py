@@ -303,9 +303,16 @@ async def calcular_metricas(db: AsyncSession, agora: datetime | None = None, ham
         f = await funil(db, agora - timedelta(days=dias) if dias else None)
         conversao.append({"rotulo": rotulo, **f})
 
+    # Onde as pessoas ficam pelo caminho (ver etapa.py). 30 dias: 7 é pouca
+    # gente para o passo a passo dizer alguma coisa.
+    from app.services import etapa
+
+    etapas = await etapa.funil(db, agora - timedelta(days=30), agora)
+
     return {
         "total": total,
         "conversao": conversao,
+        "etapas": etapas,
         "leads_hoje": leads_hoje,
         "cadastrados": cadastrados,
         "taxa_conversao": taxa_conversao,

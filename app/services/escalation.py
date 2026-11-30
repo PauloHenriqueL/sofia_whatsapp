@@ -26,17 +26,18 @@ ESCALADA_FALLBACK = (
     "Ela te responde em pouco tempo."
 )
 
-# Quando a equipe costuma responder. Fora disso, "em pouco tempo" é promessa
-# falsa: no teste de 29/11/2026 a Sofia disse isso num domingo às 22h.
-HORA_ABRE, HORA_FECHA = 8, 18
+# De noite, "em pouco tempo" é promessa falsa: no teste de 29/11/2026 a Sofia
+# disse isso às 22h. Vale para todos os dias: a equipe atende também no fim de
+# semana (decisão do Victor, 29/11), então não há distinção de dia útil.
+HORA_ABRE, HORA_FECHA = 8, 20
 
 
 def quando_responde(agora: datetime | None = None) -> str:
     """O prazo honesto para dizer a quem acabou de ser passado para a equipe."""
     local = (agora or datetime.now(timezone.utc)).astimezone(ZoneInfo("America/Sao_Paulo"))
-    if local.weekday() < 5 and HORA_ABRE <= local.hour < HORA_FECHA:
+    if HORA_ABRE <= local.hour < HORA_FECHA:
         return "em pouco tempo"
-    return "assim que a equipe voltar ao atendimento, no próximo dia útil pela manhã"
+    return "assim que possível"
 
 
 # Resposta a quem escreve DEPOIS de a conversa já ter sido escalada. Sai uma vez
@@ -164,6 +165,8 @@ CAMPOS_ANTES_DE_ESCALAR = {
 # O que a tool de escalada aceita gravar na ficha (allowlist).
 CAMPOS_DA_ESCALADA = (*CAMPOS_ANTES_DE_ESCALAR, "telefone_contato")
 MOTIVOS_SEM_PEDIR_DADOS = frozenset({"crise", "menor_11"})
+# Quem não vai ser cadastrado agora: basta saber quem é.
+MOTIVOS_SO_O_NOME = frozenset({"ja_paciente", "nao_e_paciente"})
 CHAVE_PENDENTE = "escalada_pendente"
 # Pendente velha não vale: quem volta dias depois começa outra conversa.
 VALIDADE_PENDENTE = timedelta(hours=24)
@@ -259,7 +262,8 @@ def faltam_dados(conversa: Conversa, motivo: str, recusou: bool = False) -> list
     ):
         return []
     dados = conversa.dados_coletados or {}
-    return [c for c in CAMPOS_ANTES_DE_ESCALAR if not _texto(dados.get(c))]
+    campos = ("nome_completo",) if motivo in MOTIVOS_SO_O_NOME else CAMPOS_ANTES_DE_ESCALAR
+    return [c for c in campos if not _texto(dados.get(c))]
 
 
 def rotulos(faltam: list[str]) -> list[str]:

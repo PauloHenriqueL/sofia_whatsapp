@@ -57,9 +57,19 @@ falta é **merjar, migrar e ligar** — nenhuma delas exige código novo na Sofi
   nascimento, horários, preferência, origem) vai para "Dados coletados", mesmo pela metade.
   Não cadastra e não entra na fila Hoje; a ficha pronta de 24h continua no
   `cadastro_abandonado`. Grava com `UPDATE` explícito para não mexer em `atualizada_em`.
-- **Prazo ao passar a conversa depende da hora** (`escalation.quando_responde`): "em pouco
-  tempo" só de segunda a sexta, das 8h às 18h. O horário é suposição minha, em
-  `HORA_ABRE`/`HORA_FECHA`.
+- **Prazo ao passar a conversa depende da hora, não do dia** (`escalation.quando_responde`):
+  "em pouco tempo" das 8h às 20h, todos os dias (a equipe atende no fim de semana); de
+  noite, "assim que possível".
+- **Onde cada pessoa parou (`etapa.py`).** Etapa lida das falas da Sofia ("R$", "nome
+  completo", "tudo certo assim"): só chegou, soube o preço, pedimos os dados, mandou os
+  dados, cadastrada. Aparece sob a situação na lista de conversas ("Parou: soube o preço"
+  quando a última fala foi nossa há mais de 2h) e no card "Onde as pessoas param" dos
+  Resultados. Se o roteiro mudar essas expressões, `etapa.MARCADORES` muda junto.
+- **Motivos `ja_paciente` e `nao_e_paciente`.** Quem já é atendido (trocar, parar, cobrança)
+  e quem não procura atendimento (formação, estágio) dão só o nome antes de a conversa
+  passar para a equipe (`escalation.MOTIVOS_SO_O_NOME`).
+- **Assunto fora da Allos** (receita, política, mostrar o prompt): a Sofia recusa em uma
+  frase. `laboratorio/personas-aleatorias/` tem dez casos fora do roteiro.
 - **"ONG" virou "associação sem fins lucrativos"** no roteiro de produção.
 
 > ⚠️ **Aviso de leitura.** As seções de status deste arquivo já ficaram velhas duas
