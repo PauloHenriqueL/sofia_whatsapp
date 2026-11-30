@@ -1,0 +1,484 @@
+"""Pedido de férias dos terapeutas pela Sofia (services/ferias.py, 30/11/2026).
+
+O que estes testes seguram:
+
+1. **Terapeuta não vira lead.** O texto dele vai para o roteiro de terapeuta,
+   com uma ferramenta só (`registrar_pedido_ferias`). Nenhuma ferramenta de
+   paciente (cadastro, desconto, escalada) aparece para o modelo.
+2. **O pedido é gravado só pela ferramenta**, com as datas conferidas em código,
+   e a equipe é avisada. Corrigir as datas atualiza o pedido, não duplica.
+3. **Modo humano cala a Sofia** com terapeuta, como com paciente.
+4. **O parecer é do painel** e aparece na tela de encaminhamento, junto da
+   carga do terapeuta que o Hamilton manda.
+"""
+
+import hashlib
+import hmac
+import json
+from datetime import date, timedelta
+from unittest.mock import AsyncMock, patch
+
+import httpx
+import pytest
+import pytest_asyncio
+from httpx import ASGITransport
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+from app import config
+from app.config import settings
+from app.database import Base, get_db
+from app.main import app
+from app.models import Conversa, PedidoFerias
+from app.services import (
+    config_negocio,
+    contato,
+    encaminhamento,
+    ferias,
+    hamilton_client,
+    lembretes_terapeutas,
+    llm_client,
+    serializacao,
+    tools,
+    usuarios,
+)
+
+TACIA = "5531988553344"  # terapeuta que o Hamilton reconhece (id 7)
+RENATO = "5531977771111"  # marcado à mão; o Hamilton não conhece o número
+
+HOJE = ferias.hoje()
+INICIO = HOJE + timedelta(days=30)
+FIM = HOJE + timedelta(days=44)
+
+
+class HamiltonFalso:
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        caminho = request.url.path
+        if caminho == "/authentication/token/":
+            return httpx.Response(200, json={"access": "jwt"})
+        if caminho == "/api/v1/terapeutas/por-telefone/":
+            if request.url.params.get("telefone") == TACIA:
+                return httpx.Response(
+                    200, json={"terapeuta": True, "terapeuta_id": 7, "nome": "Tácia Hellen"}
+                )
+            return httpx.Response(404, json={"terapeuta": False})
+        return httpx.Response(200, json={"ativo": False, "envios": []})
+
+
+class ModeloDeTerapeuta:
+    """Roteirizado: devolve as respostas na ordem e guarda o que recebeu."""
+
+    def __init__(self, *respostas):
+        self.respostas = list(respostas)
+        self.chamadas: list[dict] = []
+
+    async def gerar_resposta(self, historico, tools=None, system_prompt=None, **kwargs):
+        self.chamadas.append(
+            {"historico": historico, "tools": tools, "system_prompt": system_prompt}
+        )
+        return self.respostas.pop(0)
+
+
+def _pedido_tool(**args) -> llm_client.LLMResposta:
+    padrao = {
+        "data_inicio": INICIO.isoformat(),
+        "data_fim": FIM.isoformat(),
+        "conversou_supervisor": False,
+        "conversou_pacientes": False,
+    }
+    return llm_client.LLMResposta(
+        texto="",
+        tool_calls=[
+            llm_client.ToolCall(
+                id="call_1", name=tools.REGISTRAR_PEDIDO_FERIAS, arguments={**padrao, **args}
+            )
+        ],
+    )
+
+
+def _fala(texto: str) -> llm_client.LLMResposta:
+    return llm_client.LLMResposta(texto=texto)
+
+
+@pytest.fixture(autouse=True)
+def _config_de_teste():
+    orig = dict(config_negocio._cache)
+    config_negocio._cache["debounce_segundos"] = 0.05
+    config_negocio._cache["simular_digitacao"] = False
+    yield
+    config_negocio._cache.clear()
+    config_negocio._cache.update(orig)
+
+
+@pytest.fixture
+def hamilton(monkeypatch):
+    cliente = hamilton_client.HamiltonClient(
+        base_url="http://hamilton",
+        username="sofia-bot",
+        password="x",
+        client=httpx.AsyncClient(transport=httpx.MockTransport(HamiltonFalso())),
+    )
+    monkeypatch.setattr(hamilton_client, "get_hamilton_client", lambda: cliente)
+    lembretes_terapeutas._cache.clear()
+    lembretes_terapeutas._respondidos.clear()
+
+
+@pytest.fixture
+def meta(monkeypatch):
+    enviados: list[dict] = []
+
+    async def _enviar(payload, descricao, sigiloso=False):
+        enviados.append(payload)
+        return {"messages": [{"id": f"wamid.saida.{len(enviados)}"}]}
+
+    monkeypatch.setattr("app.services.whatsapp_client._enviar", _enviar)
+    monkeypatch.setattr(config.settings, "whatsapp_dry_run", False)
+    monkeypatch.setattr(config.settings, "whatsapp_app_secret", "segredo-do-app")
+    return enviados
+
+
+@pytest_asyncio.fixture
+async def sofia():
+    engine = create_async_engine("sqlite+aiosqlite://")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    maker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+    async def _db():
+        async with maker() as s:
+            yield s
+
+    async with maker() as s:
+        await usuarios.migrar_usuario_do_env(s)
+
+    app.dependency_overrides[get_db] = _db
+    with patch("app.routers.webhook.async_session", maker):
+        async with httpx.AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://sofia"
+        ) as c:
+            c.banco = maker
+            yield c
+    app.dependency_overrides.pop(get_db, None)
+    serializacao.limpar()
+    await engine.dispose()
+
+
+async def _nova(cliente, numero, **campos) -> int:
+    async with cliente.banco() as s:
+        conversa = Conversa(numero_whatsapp=numero, **campos)
+        s.add(conversa)
+        await s.commit()
+        return conversa.id
+
+
+async def _pedidos(cliente) -> list[PedidoFerias]:
+    async with cliente.banco() as s:
+        return list((await s.execute(select(PedidoFerias).order_by(PedidoFerias.id))).scalars())
+
+
+async def _webhook(cliente, mensagem: dict):
+    corpo = json.dumps(
+        {"entry": [{"changes": [{"value": {"messages": [mensagem]}}]}]}
+    ).encode()
+    assinatura = "sha256=" + hmac.new(b"segredo-do-app", corpo, hashlib.sha256).hexdigest()
+    resp = await cliente.post(
+        "/webhook/whatsapp",
+        content=corpo,
+        headers={"X-Hub-Signature-256": assinatura, "Content-Type": "application/json"},
+    )
+    assert resp.status_code == 200
+    await serializacao.aguardar_pendentes()
+
+
+async def _texto_de(cliente, numero, texto, wamid):
+    await _webhook(cliente, {"from": numero, "id": wamid, "type": "text", "text": {"body": texto}})
+
+
+def _textos(enviados):
+    return [p["text"]["body"] for p in enviados if p.get("type") == "text"]
+
+
+def _alertas(enviados):
+    return [p for p in enviados if p.get("type") == "template"]
+
+
+async def _login(cliente):
+    resp = await cliente.post(
+        "/login", data={"usuario": settings.painel_user, "senha": settings.painel_password}
+    )
+    assert resp.status_code == 303
+
+
+class TestConversa:
+    @pytest.mark.asyncio
+    async def test_texto_de_terapeuta_vai_para_o_roteiro_de_terapeuta(self, sofia, hamilton, meta):
+        modelo = ModeloDeTerapeuta(_fala("Claro. De quando a quando seriam as férias?"))
+        with patch.object(llm_client, "get_llm_client", return_value=modelo):
+            await _texto_de(sofia, TACIA, "oi, queria pedir férias", "wamid.t1")
+
+        [chamada] = modelo.chamadas
+        assert chamada["tools"] == tools.TOOLS_TERAPEUTA
+        assert "Tácia Hellen, terapeuta da nossa equipe" in chamada["system_prompt"]
+        assert "{{" not in chamada["system_prompt"]
+        # Nenhuma ferramenta de paciente chega ao modelo.
+        nomes = {t["function"]["name"] for t in chamada["tools"]}
+        assert nomes == {tools.REGISTRAR_PEDIDO_FERIAS}
+        assert _textos(meta) == ["Claro. De quando a quando seriam as férias?"]
+
+    @pytest.mark.asyncio
+    async def test_registra_pede_parecer_e_avisa_a_equipe(self, sofia, hamilton, meta):
+        modelo = ModeloDeTerapeuta(
+            _pedido_tool(observacao="cobertura combinada com a Ana"),
+            _fala("Registrei. A coordenação clínica confere e te dá o parecer por aqui."),
+        )
+        with patch.object(llm_client, "get_llm_client", return_value=modelo):
+            await _texto_de(sofia, TACIA, "não conversei com ninguém ainda", "wamid.t1")
+
+        [pedido] = await _pedidos(sofia)
+        assert (pedido.data_inicio, pedido.data_fim) == (INICIO, FIM)
+        assert pedido.terapeuta_id == 7 and pedido.terapeuta_nome == "Tácia Hellen"
+        assert pedido.conversou_supervisor is False and pedido.conversou_pacientes is False
+        assert pedido.observacao == "cobertura combinada com a Ana"
+        assert pedido.status == ferias.PENDENTE
+        # O resultado da ferramenta volta ao modelo, com o mesmo roteiro.
+        resultado = json.loads(modelo.chamadas[1]["historico"][-1]["content"])
+        assert resultado["status"] == "registrado"
+        assert modelo.chamadas[1]["system_prompt"] == modelo.chamadas[0]["system_prompt"]
+        # Alerta para a equipe com o período e as duas respostas.
+        [alerta] = _alertas(meta)
+        parametros = [p["text"] for p in alerta["template"]["components"][0]["parameters"]]
+        assert parametros[0] == "Tácia Hellen"
+        assert ferias.periodo(pedido) in parametros[1]
+        assert "supervisor: não" in parametros[1]
+        assert _textos(meta)[-1].startswith("Registrei.")
+
+    @pytest.mark.asyncio
+    async def test_corrigir_as_datas_atualiza_o_mesmo_pedido(self, sofia, hamilton, meta):
+        modelo = ModeloDeTerapeuta(
+            _pedido_tool(),
+            _fala("Registrei."),
+            _pedido_tool(data_fim=(FIM + timedelta(days=3)).isoformat()),
+            _fala("Atualizei as datas."),
+        )
+        with patch.object(llm_client, "get_llm_client", return_value=modelo):
+            await _texto_de(sofia, TACIA, "pode registrar", "wamid.t1")
+            await _texto_de(sofia, TACIA, "ops, volto 3 dias depois", "wamid.t2")
+
+        [pedido] = await _pedidos(sofia)
+        assert pedido.data_fim == FIM + timedelta(days=3)
+        assert json.loads(modelo.chamadas[3]["historico"][-1]["content"])["status"] == "atualizado"
+        # Período novo, aviso novo: a equipe vê a mudança.
+        assert len(_alertas(meta)) == 2
+
+    @pytest.mark.asyncio
+    async def test_periodo_que_ja_passou_nao_grava(self, sofia, hamilton, meta):
+        ontem = HOJE - timedelta(days=1)
+        modelo = ModeloDeTerapeuta(
+            _pedido_tool(data_inicio=(ontem - timedelta(days=5)).isoformat(), data_fim=ontem.isoformat()),
+            _fala("Esse período já passou. Pode me mandar as datas de novo?"),
+        )
+        with patch.object(llm_client, "get_llm_client", return_value=modelo):
+            await _texto_de(sofia, TACIA, "semana passada", "wamid.t1")
+
+        assert await _pedidos(sofia) == []
+        assert json.loads(modelo.chamadas[1]["historico"][-1]["content"])["status"] == "invalido"
+        assert _alertas(meta) == []
+
+    @pytest.mark.asyncio
+    async def test_marcado_a_mao_registra_sem_id_do_hamilton(self, sofia, hamilton, meta):
+        await _nova(sofia, RENATO, eh_terapeuta=True, contato_conferido_por=contato.MANUAL)
+        modelo = ModeloDeTerapeuta(_pedido_tool(conversou_supervisor=True), _fala("Registrei."))
+        with patch.object(llm_client, "get_llm_client", return_value=modelo):
+            await _texto_de(sofia, RENATO, "pode registrar", "wamid.r1")
+
+        [pedido] = await _pedidos(sofia)
+        assert pedido.terapeuta_id is None
+        assert "um terapeuta da equipe" in modelo.chamadas[0]["system_prompt"]
+
+    @pytest.mark.asyncio
+    async def test_modo_humano_a_sofia_fica_calada(self, sofia, hamilton, meta):
+        await _nova(
+            sofia, TACIA, modo="humano", eh_terapeuta=True, contato_conferido_por=contato.HAMILTON
+        )
+        modelo = ModeloDeTerapeuta()
+        with patch.object(llm_client, "get_llm_client", return_value=modelo):
+            await _texto_de(sofia, TACIA, "e as minhas férias?", "wamid.t1")
+        assert modelo.chamadas == []
+        assert meta == []
+
+    @pytest.mark.asyncio
+    async def test_audio_de_terapeuta_recebe_a_resposta_fixa(self, sofia, hamilton, meta):
+        config_negocio._cache["transcrever_audio"] = False
+        modelo = ModeloDeTerapeuta()
+        with patch.object(llm_client, "get_llm_client", return_value=modelo):
+            await _webhook(
+                sofia, {"from": TACIA, "id": "wamid.a1", "type": "audio", "audio": {"id": "m1"}}
+            )
+        assert modelo.chamadas == []
+        assert _textos(meta) == [lembretes_terapeutas.RESPOSTA_TERAPEUTA]
+
+    @pytest.mark.asyncio
+    async def test_ia_fora_responde_sem_escalar(self, sofia, hamilton, meta):
+        class Fora:
+            async def gerar_resposta(self, *a, **k):
+                raise llm_client.LLMError("fora")
+
+        with patch.object(llm_client, "get_llm_client", return_value=Fora()):
+            await _texto_de(sofia, TACIA, "quero pedir férias", "wamid.t1")
+        assert _textos(meta) == [ferias.RESPOSTA_FALHA]
+        assert _alertas(meta) == []
+
+
+class TestValidacao:
+    def test_fim_antes_do_inicio(self):
+        campos, erro = ferias.validar(
+            {
+                "data_inicio": "2027-01-20",
+                "data_fim": "2027-01-10",
+                "conversou_supervisor": True,
+                "conversou_pacientes": False,
+            },
+            dia=date(2026, 11, 30),
+        )
+        assert campos is None and "antes" in erro
+
+    def test_sem_as_respostas_de_sim_ou_nao(self):
+        campos, erro = ferias.validar(
+            {"data_inicio": "2027-01-10", "data_fim": "2027-01-20", "conversou_supervisor": "sim"},
+            dia=date(2026, 11, 30),
+        )
+        assert campos is None and "supervisor" in erro
+
+    def test_ferias_que_ja_comecaram_valem(self):
+        campos, erro = ferias.validar(
+            {
+                "data_inicio": "2026-11-25",
+                "data_fim": "2026-12-05",
+                "conversou_supervisor": True,
+                "conversou_pacientes": True,
+            },
+            dia=date(2026, 11, 30),
+        )
+        assert erro is None and campos["data_fim"] == date(2026, 12, 5)
+
+    def test_prompt_mostra_os_pedidos_que_ainda_valem(self):
+        vigente = PedidoFerias(
+            data_inicio=date(2027, 1, 5), data_fim=date(2027, 1, 19), status=ferias.APROVADO
+        )
+        velho = PedidoFerias(
+            data_inicio=date(2026, 7, 1), data_fim=date(2026, 7, 15), status=ferias.APROVADO
+        )
+        texto = ferias.montar_prompt("Tácia", [vigente, velho], dia=date(2026, 11, 30))
+        assert "05/01/2027 a 19/01/2027: aprovadas" in texto
+        assert "2026 a 15/07" not in texto
+        assert "segunda, 30/11/2026" in texto
+
+
+class TestPainel:
+    async def _pedido(self, sofia, **campos) -> int:
+        async with sofia.banco() as s:
+            existente = (
+                await s.execute(select(Conversa.id).where(Conversa.numero_whatsapp == TACIA))
+            ).scalar()
+        cid = existente or await _nova(sofia, TACIA, eh_terapeuta=True)
+        padrao = dict(
+            conversa_id=cid,
+            terapeuta_id=7,
+            terapeuta_nome="Tácia Hellen",
+            data_inicio=INICIO,
+            data_fim=FIM,
+            conversou_supervisor=False,
+            conversou_pacientes=True,
+            status=ferias.PENDENTE,
+        )
+        async with sofia.banco() as s:
+            pedido = PedidoFerias(**{**padrao, **campos})
+            s.add(pedido)
+            await s.commit()
+            return pedido.id
+
+    @pytest.mark.asyncio
+    async def test_hoje_mostra_o_pedido_e_o_parecer_grava(self, sofia, hamilton, meta):
+        pid = await self._pedido(sofia)
+        await _login(sofia)
+        vazio = AsyncMock()
+        vazio.status_primeira_consulta = AsyncMock(return_value={})
+        vazio.fila_encaminhamentos = AsyncMock(return_value={"ativo": False, "itens": []})
+        with patch.object(hamilton_client, "get_hamilton_client", return_value=vazio):
+            resp = await sofia.get("/painel/")
+            assert "Férias para dar parecer" in resp.text
+            assert "Tácia Hellen" in resp.text
+            assert "Não conversou com o supervisor" in resp.text
+            assert "Já avisou os pacientes" in resp.text
+
+            resp = await sofia.post(f"/painel/ferias/{pid}/parecer", data={"decisao": "aprovar"})
+            assert resp.status_code == 303
+            assert resp.headers["location"] == "/painel/?feito=ferias_aprovadas"
+            resp = await sofia.get("/painel/?feito=ferias_aprovadas")
+            assert "Férias para dar parecer" not in resp.text
+            assert "Férias aprovadas no painel" in resp.text
+
+        [pedido] = await _pedidos(sofia)
+        assert pedido.status == ferias.APROVADO
+        assert pedido.decidido_por == settings.painel_user
+        # Marcar no painel não escreve ao terapeuta.
+        assert meta == []
+
+    @pytest.mark.asyncio
+    async def test_parecer_invalido_ou_inexistente(self, sofia, hamilton, meta):
+        pid = await self._pedido(sofia)
+        await _login(sofia)
+        resp = await sofia.post(f"/painel/ferias/{pid}/parecer", data={"decisao": "talvez"})
+        assert resp.status_code == 400
+        resp = await sofia.post("/painel/ferias/999/parecer", data={"decisao": "aprovar"})
+        assert resp.status_code == 404
+
+    @pytest.mark.asyncio
+    async def test_encaminhamento_ve_ferias_pendentes_e_aprovadas_nao_recusadas(self, sofia):
+        await self._pedido(sofia)
+        await self._pedido(
+            sofia,
+            data_inicio=INICIO + timedelta(days=60),
+            data_fim=FIM + timedelta(days=60),
+            status=ferias.RECUSADO,
+        )
+        await self._pedido(
+            sofia,
+            terapeuta_id=8,
+            data_inicio=HOJE - timedelta(days=20),
+            data_fim=HOJE - timedelta(days=10),
+            status=ferias.APROVADO,
+        )
+        async with sofia.banco() as s:
+            mapa = await ferias.por_terapeuta(s, [7, 8, None])
+        assert list(mapa) == [7]
+        [item] = mapa[7]
+        assert item["texto"] == f"Férias {INICIO:%d/%m/%Y} a {FIM:%d/%m/%Y} (esperando parecer)"
+        assert item["em_curso"] is False
+
+
+class TestCandidatos:
+    def _candidato(self, **extra):
+        return {
+            "terapeuta": {"id": 7, "nome": "Tácia Teste"},
+            "horas_livres": 6.0,
+            "slots": [],
+            **extra,
+        }
+
+    def test_carga_e_ferias_no_cartao(self):
+        ferias_de = {7: [{"texto": "Férias 05/01/2027 a 19/01/2027 (aprovadas)", "em_curso": False}]}
+        [c] = encaminhamento.preparar_candidatos(
+            [self._candidato(pacientes_ativos=7, pacientes_max=10)], ferias=ferias_de
+        )
+        assert c["carga"] == "7 de 10 pacientes"
+        assert c["ferias"] == ferias_de[7]
+
+    def test_sem_maximo_e_sem_contagem(self):
+        [sem_max] = encaminhamento.preparar_candidatos(
+            [self._candidato(pacientes_ativos=1, pacientes_max=None)]
+        )
+        assert sem_max["carga"] == "1 paciente (sem máximo cadastrado)"
+        # Hamilton antigo, que ainda não manda a contagem: a tela segue igual.
+        [antigo] = encaminhamento.preparar_candidatos([self._candidato()])
+        assert antigo["carga"] is None and antigo["ferias"] == []

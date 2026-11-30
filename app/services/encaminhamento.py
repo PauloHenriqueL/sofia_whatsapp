@@ -993,9 +993,28 @@ def criterios_do_formulario(modalidade: str, abordagem_id: str, dias: list[str],
     return criterios
 
 
-def preparar_candidatos(candidatos: list[dict], hoje=None) -> list[dict]:
+def carga(candidato: dict) -> str | None:
+    """"7 de 10 pacientes", ou None se o Hamilton não mandou a contagem.
+
+    `pacientes_ativos`/`pacientes_max` vêm da lista de candidatos do Hamilton
+    (30/11/2026). Sem máximo cadastrado, mostra só quantos ele atende."""
+    ativos, maximo = candidato.get("pacientes_ativos"), candidato.get("pacientes_max")
+    if not isinstance(ativos, int):
+        return None
+    if isinstance(maximo, int) and maximo > 0:
+        return f"{ativos} de {maximo} pacientes"
+    return f"{ativos} {'paciente' if ativos == 1 else 'pacientes'} (sem máximo cadastrado)"
+
+
+def preparar_candidatos(
+    candidatos: list[dict], hoje=None, ferias: dict[int, list[dict]] | None = None
+) -> list[dict]:
     """Candidatos do Hamilton com rótulos de horário, horas livres em português
-    (vírgula decimal) e a data sugerida para a 1ª sessão de cada slot."""
+    (vírgula decimal) e a data sugerida para a 1ª sessão de cada slot.
+
+    `ferias`: pedidos de férias por id de terapeuta (`ferias.por_terapeuta`),
+    para a Thainá ver antes de mandar o paciente para quem vai se ausentar."""
+    ferias = ferias or {}
     saida = []
     for c in candidatos:
         slots = []
@@ -1008,5 +1027,11 @@ def preparar_candidatos(candidatos: list[dict], hoje=None) -> list[dict]:
                 "proxima": proxima_data(s["dia_semana"], hoje).isoformat(),
             })
         horas = c.get("horas_livres") or 0
-        saida.append({**c, "slots": slots, "horas": f"{horas:.1f}".replace(".", ",")})
+        saida.append({
+            **c,
+            "slots": slots,
+            "horas": f"{horas:.1f}".replace(".", ","),
+            "carga": carga(c),
+            "ferias": ferias.get((c.get("terapeuta") or {}).get("id")) or [],
+        })
     return saida
