@@ -49,7 +49,7 @@ documentação já envelheceram mais de uma vez.
 | `prompt/revisao.txt` | Regras do revisor, que confere a fala antes de sair | Sim, na revisão |
 | `prompt/pesquisa-*.md`, `pesquisa-*.txt` | Pesquisas (entrada, 1ª sessão, reencaminhamento, encerramento) | Sim, no modo pesquisa |
 | `prompt/cobranca.md` | Como falar da mensalidade | Sim, no modo cobrança |
-| `prompt/terapeuta.md` | Conversa com terapeuta da equipe: pedido de férias | Sim, em conversa de terapeuta |
+| `prompt/terapeuta.md` | Conversa com terapeuta da equipe: pedido de férias; outro assunto vai para a coordenação | Sim, em conversa de terapeuta |
 | `prompt/contrato-terapeutico-allos.md` | Contrato | Não |
 | `prompt/catalogo/*.md` | **Rascunho** do roteiro novo | **Não** |
 

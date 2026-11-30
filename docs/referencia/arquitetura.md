@@ -326,6 +326,15 @@ Pedido da Thainá: saber, na hora de encaminhar, quem vai se ausentar.
   `_turno_agendado` chama `ferias.responder`, com `prompt/terapeuta.md` e só a ferramenta
   `registrar_pedido_ferias` (`tools.TOOLS_TERAPEUTA`). Áudio e imagem continuam na
   resposta fixa. Modo humano: a Sofia fica calada.
+- **Outro assunto vai para a coordenação** (`passar_para_coordenacao`, motivo
+  `terapeuta_assunto`): escala como a conversa de paciente (modo humano, linha na fila
+  Hoje, alerta só com o rótulo; o assunto fica no contexto da escalada). Também escala
+  quando a fala promete passar sem chamar a ferramenta (`ferias._prometeu_passar`) e
+  quando a IA falha (`falha_ia`).
+- **As datas são as que o terapeuta escreveu.** `ferias.dias_escritos` junta os números
+  das mensagens dele, e `validar` recusa o pedido se o dia de início, ou o de fim (ou o
+  da volta, o dia seguinte), não estiver lá. "Duas semanas a partir do dia 10" volta
+  ao modelo com `DATAS_NAO_ESCRITAS`, e ele pede os dois dias.
 - **O histórico vai só das últimas 12h e sem os lembretes** (`ferias.JANELA_HISTORICO`).
   Os balões de agenda das últimas 12h entram (têm primeiro nome de paciente).
 - **O pedido mora na Sofia.** Liga ao `terapeuta_id` que o Hamilton devolve em

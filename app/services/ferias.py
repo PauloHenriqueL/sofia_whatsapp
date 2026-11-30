@@ -17,10 +17,20 @@ Como se encaixa no resto:
 - **O parecer é da coordenação, no painel** (card "Férias para dar parecer" da
   tela Hoje). Marcar aprovado/recusado não manda nada ao terapeuta: quem escreve
   a ele é a coordenação, assumindo a conversa (decisão da Thainá, 30/11).
+- **As datas são as que o terapeuta escreveu** (Thainá, 30/11): a Sofia não
+  calcula "duas semanas a partir do dia 10". O código confere que o dia de início
+  e o de fim (ou o da volta) aparecem nas mensagens dele (`dias_escritos`).
+- **Qualquer outro assunto vai para a coordenação** (Thainá, 30/11): ferramenta
+  `passar_para_coordenacao`, que escala a conversa como a de paciente (modo
+  humano, fila Hoje e alerta). Antes a Sofia mandava falar com o Alan ou o Victor.
+  Se a fala prometer passar e a ferramenta não vier, o código escala do mesmo
+  jeito (`_prometeu_passar`), e a IA fora também escala.
 """
 
 import json
 import logging
+import re
+import unicodedata
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -52,10 +62,15 @@ JANELA_CORRECAO = timedelta(hours=24)
 JANELA_HISTORICO = timedelta(hours=12)
 PREFIXO_LEMBRETE = "[Lembrete automático"
 
+MOTIVO_OUTRO_ASSUNTO = "terapeuta_assunto"
+MOTIVO_FALHA_IA = "falha_ia"  # o mesmo da conversa de paciente (escalation.py)
+
 RESPOSTA_FALHA = (
-    "Não consegui te responder agora. Tenta de novo daqui a pouco, ou fale com o "
-    "Alan ou o Victor."
+    "Não consegui te responder agora. Passei sua mensagem para a nossa coordenação "
+    "clínica, que te responde por aqui."
 )
+# Quando a ferramenta passou a conversa e o modelo não escreveu nada depois.
+AVISO_PASSEI = "Passei para a nossa coordenação clínica. Ela te responde por aqui."
 
 
 def hoje() -> date:
@@ -134,7 +149,9 @@ async def responder(db: AsyncSession, conversa: Conversa, numero: str) -> None:
     pedidos = await pedidos_da_conversa(db, conversa.id)
     system_prompt = montar_prompt(quem.get("nome"), pedidos)
     historico = await _historico(db, conversa)
+    escritos = dias_escritos(historico)
     cliente = llm_client.get_llm_client()
+    passou = False
     try:
         resposta = await cliente.gerar_resposta(
             historico, tools=tools.TOOLS_TERAPEUTA, system_prompt=system_prompt
@@ -144,7 +161,10 @@ async def responder(db: AsyncSession, conversa: Conversa, numero: str) -> None:
             resultados = []
             for tc in resposta.tool_calls:
                 if tc.name == tools.REGISTRAR_PEDIDO_FERIAS:
-                    res = await registrar(db, conversa, tc.arguments or {}, quem)
+                    res = await registrar(db, conversa, tc.arguments or {}, quem, escritos)
+                elif tc.name == tools.PASSAR_PARA_COORDENACAO and not passou:
+                    res = await passar_para_coordenacao(db, conversa, tc.arguments or {}, quem)
+                    passou = True
                 else:
                     res = {"status": "ferramenta_desconhecida"}
                 resultados.append((tc, res))
@@ -152,13 +172,52 @@ async def responder(db: AsyncSession, conversa: Conversa, numero: str) -> None:
                 [*historico, _mensagem_assistente(resposta, resultados), *_mensagens_tool(resultados)],
                 system_prompt=system_prompt,
             )
-            texto = final.texto or texto
+            texto = final.texto or texto or (AVISO_PASSEI if passou else "")
+        elif _prometeu_passar(texto):
+            # Rede de proteção: disse que passou e não chamou a ferramenta. Sem
+            # isto o terapeuta esperaria uma resposta que ninguém sabe que deve.
+            logger.warning("Conversa de terapeuta %s: prometeu passar sem a ferramenta", conversa.id)
+            await _escalar(
+                db, conversa, quem, MOTIVO_OUTRO_ASSUNTO,
+                "Registrada automaticamente: a Sofia disse ao terapeuta que passava para a "
+                f'coordenação e não passou. O que ela disse: "{texto.strip()[:300]}"',
+            )
     except llm_client.LLMError:
         logger.error("LLM falhou na conversa de terapeuta %s", conversa.id)
         texto = RESPOSTA_FALHA
+        if not passou:
+            await _escalar(
+                db, conversa, quem, MOTIVO_FALHA_IA,
+                "A IA da Sofia falhou ao responder este terapeuta. Ele não recebeu "
+                "resposta da Sofia; responda por aqui.",
+            )
     await db.commit()
     if texto.strip():
         await webhook._enviar_em_bolhas(db, conversa, numero, texto)
+
+
+# "vou passar para a coordenação", "passei para a nossa coordenação clínica".
+# Só em primeira pessoa: "a coordenação clínica vai conferir" é o fim normal do
+# pedido de férias. E a frase que fala do pedido ou das férias também não conta:
+# é o pedido indo para o parecer, que só a ferramenta de registro grava.
+_PROMESSA_DE_PASSAR = re.compile(
+    r"\b(?:vou|irei)\s+(?:ja\s+)?(?:passar|repassar|encaminhar|levar|avisar|chamar|acionar)\b"
+    r"[^.!?\n]{0,70}?\bcoordenac"
+    r"|\b(?:passei|repassei|encaminhei|avisei|chamei|acionei)\b[^.!?\n]{0,40}?\bcoordenac",
+    re.IGNORECASE,
+)
+
+
+def _sem_acento(texto: str) -> str:
+    n = unicodedata.normalize("NFKD", texto or "")
+    return "".join(c for c in n if not unicodedata.combining(c))
+
+
+def _prometeu_passar(texto: str | None) -> bool:
+    for frase in re.split(r"(?<=[.!?])\s+|\n+", _sem_acento(texto or "")):
+        if _PROMESSA_DE_PASSAR.search(frase) and not re.search(r"pedido|ferias", frase, re.I):
+            return True
+    return False
 
 
 def _mensagem_assistente(resposta, resultados) -> dict:
@@ -197,12 +256,39 @@ def _data(valor) -> date | None:
         return None
 
 
-def validar(argumentos: dict, dia: date | None = None) -> tuple[dict | None, str | None]:
-    """Os campos prontos para gravar, ou o motivo de recusa (vai ao modelo)."""
+# Número de 1 ou 2 algarismos solto: "5", "05/01", "dia 20". O "20" de "2027"
+# não conta.
+_NUMERO_SOLTO = re.compile(r"(?<!\d)\d{1,2}(?!\d)")
+
+DATAS_NAO_ESCRITAS = (
+    "Ele ainda não escreveu o dia em que as férias começam e o dia em que terminam. "
+    "Não calcule datas: peça a ele os dois dias, com dia e mês."
+)
+
+
+def dias_escritos(historico: list[dict]) -> set[int]:
+    """Os números de 1 a 31 que o terapeuta escreveu nesta conversa."""
+    texto = " ".join(str(m.get("content") or "") for m in historico if m.get("role") == "user")
+    return {int(n) for n in _NUMERO_SOLTO.findall(texto) if 1 <= int(n) <= 31}
+
+
+def validar(
+    argumentos: dict, dia: date | None = None, escritos: set[int] | None = None
+) -> tuple[dict | None, str | None]:
+    """Os campos prontos para gravar, ou o motivo de recusa (vai ao modelo).
+
+    `escritos` são os números que o terapeuta escreveu (`dias_escritos`): o dia
+    de início tem de estar lá, e o de fim também, ou o dia seguinte a ele ("volto
+    dia 21" é férias até o dia 20). Sem `escritos`, a conferência não acontece.
+    """
     dia = dia or hoje()
     inicio, fim = _data(argumentos.get("data_inicio")), _data(argumentos.get("data_fim"))
     if inicio is None or fim is None:
         return None, "Datas ilegíveis: mande data_inicio e data_fim como AAAA-MM-DD."
+    if escritos is not None and (
+        inicio.day not in escritos or not {fim.day, (fim + timedelta(days=1)).day} & escritos
+    ):
+        return None, DATAS_NAO_ESCRITAS
     if fim < inicio:
         return None, "O último dia de férias vem antes do primeiro. Confirme o período com ele."
     if fim < dia:
@@ -229,9 +315,15 @@ def _utc(valor: datetime) -> datetime:
     return valor if valor.tzinfo else valor.replace(tzinfo=timezone.utc)
 
 
-async def registrar(db: AsyncSession, conversa: Conversa, argumentos: dict, quem: dict) -> dict:
+async def registrar(
+    db: AsyncSession,
+    conversa: Conversa,
+    argumentos: dict,
+    quem: dict,
+    escritos: set[int] | None = None,
+) -> dict:
     """Grava (ou corrige) o pedido e avisa a equipe. Devolve o resultado da tool."""
-    campos, erro = validar(argumentos)
+    campos, erro = validar(argumentos, escritos=escritos)
     if erro:
         return {"status": "invalido", "motivo": erro}
 
@@ -287,7 +379,7 @@ async def _avisar_equipe(db: AsyncSession, conversa: Conversa, pedido: PedidoFer
     """Mesmo template `alerta_thaina` das escaladas: nenhum template novo na Meta."""
     from app.services import escalation  # escalation importa coisas do webhook
 
-    nome = pedido.terapeuta_nome or conversa.numero_whatsapp
+    nome = pedido.terapeuta_nome or _nome_de(conversa, {})
     rotulo = (
         f"{'mudou o' if mudou else 'pediu'} férias: {periodo(pedido)} "
         f"(supervisor: {_sim_nao(pedido.conversou_supervisor)}; "
@@ -297,6 +389,51 @@ async def _avisar_equipe(db: AsyncSession, conversa: Conversa, pedido: PedidoFer
         await escalation.alertar_equipe(db, nome, rotulo)
     except Exception:  # noqa: BLE001 — o pedido já está no painel
         logger.exception("Pedido de férias %s registrado mas o alerta não saiu", pedido.id)
+
+
+# --------------------------------------------------------------------------- #
+# Outro assunto: vai para a coordenação
+
+
+def _nome_de(conversa: Conversa, quem: dict) -> str:
+    return (
+        quem.get("nome")
+        or (conversa.dados_coletados or {}).get("nome_terapeuta")
+        or conversa.numero_whatsapp
+    )
+
+
+async def passar_para_coordenacao(
+    db: AsyncSession, conversa: Conversa, argumentos: dict, quem: dict
+) -> dict:
+    """O que não é pedido de férias: a conversa passa para a coordenação."""
+    assunto = str(argumentos.get("assunto") or "").strip()[:500]
+    contexto = "Terapeuta pediu para falar com a coordenação" + (f": {assunto}" if assunto else ".")
+    await _escalar(db, conversa, quem, MOTIVO_OUTRO_ASSUNTO, contexto)
+    return {
+        "status": "passado",
+        "proximo_passo": "a coordenação clínica assume esta conversa e responde por aqui",
+    }
+
+
+async def _escalar(
+    db: AsyncSession, conversa: Conversa, quem: dict, motivo: str, contexto: str
+) -> None:
+    """Como a escalada de paciente: modo humano, linha na fila Hoje e alerta.
+
+    O alerta leva só o rótulo do motivo: o assunto pode citar paciente e fica no
+    contexto da escalada, que a coordenação lê no painel.
+    """
+    from app.services import escalation  # escalation importa coisas do webhook
+
+    await escalation.registrar_escalada(db, conversa, motivo, contexto)
+    await db.commit()
+    try:
+        await escalation.alertar_equipe(
+            db, _nome_de(conversa, quem), tools.MOTIVO_LABELS.get(motivo, motivo)
+        )
+    except Exception:  # noqa: BLE001 — a escalada já está na fila Hoje
+        logger.exception("Conversa de terapeuta %s escalada mas o alerta não saiu", conversa.id)
 
 
 # --------------------------------------------------------------------------- #

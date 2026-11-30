@@ -18,10 +18,10 @@ que aparece na tela bloqueada do celular. Os códigos dos botões também vêm d
 Hamilton (ex.: `agenda_hoje:2026-11-03`) e vão no envio.
 
 O outro lado: o número da Sofia é o mesmo que atende pacientes. Quando um
-terapeuta escreve, `eh_terapeuta` o reconhece antes do LLM — sem triagem, sem
-cadastro como lead, sem aparecer na fila da Thainá. Texto digitado vai para a
-conversa de pedido de férias (services/ferias.py); o resto recebe uma resposta
-fixa. Toque em botão (`responder_botao`) recebe os detalhes em texto
+terapeuta escreve, `eh_terapeuta` o reconhece antes do LLM — sem triagem e sem
+cadastro como lead. Texto digitado vai para a conversa de terapeuta
+(services/ferias.py): pedido de férias, ou o assunto passado para a coordenação
+(aí sim entra na fila Hoje); o resto recebe uma resposta fixa. Toque em botão (`responder_botao`) recebe os detalhes em texto
 livre (a janela de 24h foi aberta pelo toque): balões montados pelo Hamilton na
 hora, que levam "João S." — o nome só aparece quando o terapeuta pede.
 
@@ -45,11 +45,11 @@ from app.utils import mascarar_telefone
 logger = logging.getLogger(__name__)
 
 # Vale para o que não é texto (áudio, imagem) e para botão que o Hamilton não
-# conhece. Texto vai para a conversa de férias (services/ferias.py, 30/11/2026),
-# por isso o aviso não diz mais que "este número não lê respostas".
+# conhece. Texto vai para a conversa de terapeuta (services/ferias.py, 30/11/2026):
+# pedido de férias ela registra, o resto ela passa para a coordenação.
 RESPOSTA_TERAPEUTA = (
-    "Oi! Por este número a Sofia manda os lembretes do Hamilton e recebe pedidos de "
-    "férias, por mensagem de texto. Para outros assuntos, fale com o Alan ou o Victor."
+    "Oi! Por aqui eu só consigo ler mensagem de texto. Me escreve o que você precisa: "
+    "pedido de férias eu registro, e outros assuntos eu passo para a nossa coordenação clínica."
 )
 
 # Cache de "é terapeuta?" por número: cada mensagem recebida passaria pelo

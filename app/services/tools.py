@@ -13,6 +13,7 @@ REGISTRAR_FORMA_PAGAMENTO = "registrar_forma_pagamento"
 RESPONDER_PROPOSTA = "responder_proposta"
 REGISTRAR_MOTIVO_RECUSA = "registrar_motivo_recusa"
 REGISTRAR_PEDIDO_FERIAS = "registrar_pedido_ferias"
+PASSAR_PARA_COORDENACAO = "passar_para_coordenacao"
 
 # Campos que a tool da pesquisa aceita gravar, e o tipo de cada um. É allowlist:
 # nome fora daqui é descartado, porque o modelo escolhe o `campo` e um typo dele
@@ -87,6 +88,10 @@ MOTIVO_LABELS = {
     # Não é tool do modelo: abre quando alguém responde ao contato que a equipe
     # iniciou pelo painel (services/inicio_contato.py).
     "respondeu_contato": "respondeu ao contato que a equipe iniciou",
+    # Conversa de TERAPEUTA (services/ferias.py): tudo o que não é pedido de
+    # férias vai para a coordenação. O assunto fica no contexto da escalada,
+    # não no alerta (pode citar paciente).
+    "terapeuta_assunto": "terapeuta quer falar com a coordenação (assunto no painel)",
 }
 
 TOOLS = [
@@ -493,9 +498,10 @@ TOOL_REGISTRAR_MOTIVO_RECUSA = {
 }
 
 
-# Ferramenta da conversa com TERAPEUTA (30/11/2026, ver services/ferias.py). Lista
+# Ferramentas da conversa com TERAPEUTA (30/11/2026, ver services/ferias.py). Lista
 # própria e curta de propósito: terapeuta não é lead, e nenhuma ferramenta de
-# paciente (cadastro, desconto, escalada) pode aparecer para o modelo aqui.
+# paciente (cadastro, desconto, a escalada que pede nascimento) pode aparecer
+# para o modelo aqui.
 TOOLS_TERAPEUTA = [
     {
         "type": "function",
@@ -503,21 +509,25 @@ TOOLS_TERAPEUTA = [
             "name": REGISTRAR_PEDIDO_FERIAS,
             "description": (
                 "Registrar o pedido de férias deste terapeuta para a coordenação dar o "
-                "parecer. Chame só com as três respostas: o período, se ele conversou com "
-                "o supervisor e se conversou com os pacientes. Se ele já tem um pedido "
-                "esperando parecer, chamar de novo ATUALIZA esse pedido (use para mudar "
-                "as datas). NUNCA diga que registrou sem chamar esta ferramenta."
+                "parecer. Chame só com as três respostas: o dia de início e o dia de fim "
+                "que ELE escreveu, se ele conversou com o supervisor e se conversou com os "
+                "pacientes. Se ele já tem um pedido esperando parecer, chamar de novo "
+                "ATUALIZA esse pedido (use para mudar as datas). NUNCA diga que registrou "
+                "sem chamar esta ferramenta."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "data_inicio": {
                         "type": "string",
-                        "description": "Primeiro dia de férias, AAAA-MM-DD.",
+                        "description": "Primeiro dia de férias, como ele escreveu, AAAA-MM-DD.",
                     },
                     "data_fim": {
                         "type": "string",
-                        "description": "Último dia de férias (não o dia da volta), AAAA-MM-DD.",
+                        "description": (
+                            "Último dia de férias (não o dia da volta), como ele escreveu, "
+                            "AAAA-MM-DD."
+                        ),
                     },
                     "conversou_supervisor": {
                         "type": "boolean",
@@ -541,6 +551,33 @@ TOOLS_TERAPEUTA = [
                     "conversou_supervisor",
                     "conversou_pacientes",
                 ],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": PASSAR_PARA_COORDENACAO,
+            "description": (
+                "Passar a conversa para a coordenação clínica (uma pessoa) quando o "
+                "terapeuta trouxer qualquer assunto que não seja pedir férias ou mudar as "
+                "datas de um pedido que ainda espera parecer: agenda, paciente, pagamento, "
+                "encaminhamento, desistir das férias, pedido que já teve parecer, dúvida, "
+                "ou se ele pedir para falar com alguém. A coordenação assume esta conversa "
+                "e responde por aqui. NUNCA diga que passou sem chamar esta ferramenta."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "assunto": {
+                        "type": "string",
+                        "description": (
+                            "Resumo curto do que ele quer, para a coordenação abrir a "
+                            "conversa já sabendo."
+                        ),
+                    },
+                },
+                "required": ["assunto"],
             },
         },
     },

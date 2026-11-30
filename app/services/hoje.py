@@ -87,7 +87,9 @@ ROTULOS = {
 
 
 def _nome(conversa: Conversa) -> str:
-    return (conversa.dados_coletados or {}).get("nome_completo") or conversa.numero_whatsapp
+    # `nome_terapeuta`: a conversa de terapeuta também escala (services/ferias.py).
+    dados = conversa.dados_coletados or {}
+    return dados.get("nome_completo") or dados.get("nome_terapeuta") or conversa.numero_whatsapp
 
 
 def _corte(agora: datetime) -> datetime:

@@ -6,8 +6,12 @@ O que estes testes seguram:
    com uma ferramenta só (`registrar_pedido_ferias`). Nenhuma ferramenta de
    paciente (cadastro, desconto, escalada) aparece para o modelo.
 2. **O pedido é gravado só pela ferramenta**, com as datas conferidas em código,
-   e a equipe é avisada. Corrigir as datas atualiza o pedido, não duplica.
-3. **Modo humano cala a Sofia** com terapeuta, como com paciente.
+   e a equipe é avisada. Corrigir as datas atualiza o pedido, não duplica. As
+   datas são as que o terapeuta escreveu: "duas semanas a partir do dia 10" não
+   grava (Thainá, 30/11).
+3. **Outro assunto vai para a coordenação** (Thainá, 30/11): escala como a
+   conversa de paciente, também quando a fala promete e a ferramenta não vem, e
+   quando a IA está fora. **Modo humano cala a Sofia** com terapeuta.
 4. **O parecer é do painel** e aparece na tela de encaminhamento, junto da
    carga do terapeuta que o Hamilton manda.
 """
@@ -29,7 +33,7 @@ from app import config
 from app.config import settings
 from app.database import Base, get_db
 from app.main import app
-from app.models import Conversa, PedidoFerias
+from app.models import Conversa, Escalada, PedidoFerias
 from app.services import (
     config_negocio,
     contato,
@@ -49,6 +53,8 @@ RENATO = "5531977771111"  # marcado à mão; o Hamilton não conhece o número
 HOJE = ferias.hoje()
 INICIO = HOJE + timedelta(days=30)
 FIM = HOJE + timedelta(days=44)
+# O que o terapeuta escreve: a Sofia só grava os dias que ele disse.
+PERIODO = f"de {INICIO:%d/%m} a {FIM:%d/%m}"
 
 
 class HamiltonFalso:
@@ -202,6 +208,22 @@ def _alertas(enviados):
     return [p for p in enviados if p.get("type") == "template"]
 
 
+async def _escaladas(cliente) -> list[Escalada]:
+    async with cliente.banco() as s:
+        return list((await s.execute(select(Escalada).order_by(Escalada.id))).scalars())
+
+
+async def _conversa(cliente, numero) -> Conversa:
+    async with cliente.banco() as s:
+        return (
+            await s.execute(select(Conversa).where(Conversa.numero_whatsapp == numero))
+        ).scalar_one()
+
+
+def _parametros(alerta) -> list[str]:
+    return [p["text"] for p in alerta["template"]["components"][0]["parameters"]]
+
+
 async def _login(cliente):
     resp = await cliente.post(
         "/login", data={"usuario": settings.painel_user, "senha": settings.painel_password}
@@ -222,7 +244,7 @@ class TestConversa:
         assert "{{" not in chamada["system_prompt"]
         # Nenhuma ferramenta de paciente chega ao modelo.
         nomes = {t["function"]["name"] for t in chamada["tools"]}
-        assert nomes == {tools.REGISTRAR_PEDIDO_FERIAS}
+        assert nomes == {tools.REGISTRAR_PEDIDO_FERIAS, tools.PASSAR_PARA_COORDENACAO}
         assert _textos(meta) == ["Claro. De quando a quando seriam as férias?"]
 
     @pytest.mark.asyncio
@@ -232,7 +254,7 @@ class TestConversa:
             _fala("Registrei. A coordenação clínica confere e te dá o parecer por aqui."),
         )
         with patch.object(llm_client, "get_llm_client", return_value=modelo):
-            await _texto_de(sofia, TACIA, "não conversei com ninguém ainda", "wamid.t1")
+            await _texto_de(sofia, TACIA, f"{PERIODO}, e não conversei com ninguém ainda", "wamid.t1")
 
         [pedido] = await _pedidos(sofia)
         assert (pedido.data_inicio, pedido.data_fim) == (INICIO, FIM)
@@ -246,7 +268,7 @@ class TestConversa:
         assert modelo.chamadas[1]["system_prompt"] == modelo.chamadas[0]["system_prompt"]
         # Alerta para a equipe com o período e as duas respostas.
         [alerta] = _alertas(meta)
-        parametros = [p["text"] for p in alerta["template"]["components"][0]["parameters"]]
+        parametros = _parametros(alerta)
         assert parametros[0] == "Tácia Hellen"
         assert ferias.periodo(pedido) in parametros[1]
         assert "supervisor: não" in parametros[1]
@@ -261,8 +283,10 @@ class TestConversa:
             _fala("Atualizei as datas."),
         )
         with patch.object(llm_client, "get_llm_client", return_value=modelo):
-            await _texto_de(sofia, TACIA, "pode registrar", "wamid.t1")
-            await _texto_de(sofia, TACIA, "ops, volto 3 dias depois", "wamid.t2")
+            await _texto_de(sofia, TACIA, PERIODO, "wamid.t1")
+            await _texto_de(
+                sofia, TACIA, f"ops, fico até {FIM + timedelta(days=3):%d/%m}", "wamid.t2"
+            )
 
         [pedido] = await _pedidos(sofia)
         assert pedido.data_fim == FIM + timedelta(days=3)
@@ -278,10 +302,13 @@ class TestConversa:
             _fala("Esse período já passou. Pode me mandar as datas de novo?"),
         )
         with patch.object(llm_client, "get_llm_client", return_value=modelo):
-            await _texto_de(sofia, TACIA, "semana passada", "wamid.t1")
+            await _texto_de(
+                sofia, TACIA, f"de {ontem - timedelta(days=5):%d/%m} a {ontem:%d/%m}", "wamid.t1"
+            )
 
         assert await _pedidos(sofia) == []
-        assert json.loads(modelo.chamadas[1]["historico"][-1]["content"])["status"] == "invalido"
+        resultado = json.loads(modelo.chamadas[1]["historico"][-1]["content"])
+        assert resultado["status"] == "invalido" and "passou" in resultado["motivo"]
         assert _alertas(meta) == []
 
     @pytest.mark.asyncio
@@ -289,7 +316,7 @@ class TestConversa:
         await _nova(sofia, RENATO, eh_terapeuta=True, contato_conferido_por=contato.MANUAL)
         modelo = ModeloDeTerapeuta(_pedido_tool(conversou_supervisor=True), _fala("Registrei."))
         with patch.object(llm_client, "get_llm_client", return_value=modelo):
-            await _texto_de(sofia, RENATO, "pode registrar", "wamid.r1")
+            await _texto_de(sofia, RENATO, PERIODO, "wamid.r1")
 
         [pedido] = await _pedidos(sofia)
         assert pedido.terapeuta_id is None
@@ -318,7 +345,7 @@ class TestConversa:
         assert _textos(meta) == [lembretes_terapeutas.RESPOSTA_TERAPEUTA]
 
     @pytest.mark.asyncio
-    async def test_ia_fora_responde_sem_escalar(self, sofia, hamilton, meta):
+    async def test_ia_fora_passa_para_a_coordenacao(self, sofia, hamilton, meta):
         class Fora:
             async def gerar_resposta(self, *a, **k):
                 raise llm_client.LLMError("fora")
@@ -326,10 +353,106 @@ class TestConversa:
         with patch.object(llm_client, "get_llm_client", return_value=Fora()):
             await _texto_de(sofia, TACIA, "quero pedir férias", "wamid.t1")
         assert _textos(meta) == [ferias.RESPOSTA_FALHA]
+        [escalada] = await _escaladas(sofia)
+        assert escalada.motivo == ferias.MOTIVO_FALHA_IA
+        assert (await _conversa(sofia, TACIA)).modo == "humano"
+        [alerta] = _alertas(meta)
+        assert _parametros(alerta)[0] == "Tácia Hellen"
+
+    @pytest.mark.asyncio
+    async def test_datas_vagas_nao_gravam(self, sofia, hamilton, meta):
+        # "duas semanas a partir do dia 10": o modelo fez a conta, e o dia do
+        # fim não saiu da boca do terapeuta.
+        inicio = (HOJE.replace(day=1) + timedelta(days=40)).replace(day=10)
+        modelo = ModeloDeTerapeuta(
+            _pedido_tool(
+                data_inicio=inicio.isoformat(), data_fim=(inicio + timedelta(days=13)).isoformat()
+            ),
+            _fala("Em que dia as férias terminam?"),
+        )
+        with patch.object(llm_client, "get_llm_client", return_value=modelo):
+            await _texto_de(sofia, TACIA, "duas semanas a partir do dia 10", "wamid.t1")
+
+        assert await _pedidos(sofia) == []
+        resultado = json.loads(modelo.chamadas[1]["historico"][-1]["content"])
+        assert resultado == {"status": "invalido", "motivo": ferias.DATAS_NAO_ESCRITAS}
         assert _alertas(meta) == []
+
+    @pytest.mark.asyncio
+    async def test_outro_assunto_passa_para_a_coordenacao(self, sofia, hamilton, meta):
+        passar = llm_client.LLMResposta(
+            texto="",
+            tool_calls=[
+                llm_client.ToolCall(
+                    id="call_1",
+                    name=tools.PASSAR_PARA_COORDENACAO,
+                    arguments={"assunto": "quer mudar o horário fixo de um paciente"},
+                )
+            ],
+        )
+        modelo = ModeloDeTerapeuta(
+            passar, _fala("Passei para a nossa coordenação clínica. Ela te responde por aqui.")
+        )
+        with patch.object(llm_client, "get_llm_client", return_value=modelo):
+            await _texto_de(sofia, TACIA, "preciso mudar o horário de um paciente", "wamid.t1")
+            # Passou: a coordenação assumiu e a Sofia não responde mais aqui.
+            await _texto_de(sofia, TACIA, "é para quinta", "wamid.t2")
+
+        assert len(modelo.chamadas) == 2
+        [escalada] = await _escaladas(sofia)
+        assert escalada.motivo == ferias.MOTIVO_OUTRO_ASSUNTO
+        assert "mudar o horário fixo de um paciente" in escalada.contexto
+        assert (await _conversa(sofia, TACIA)).modo == "humano"
+        # O alerta leva o nome e o rótulo, não o assunto (pode citar paciente).
+        [alerta] = _alertas(meta)
+        assert _parametros(alerta) == ["Tácia Hellen", tools.MOTIVO_LABELS["terapeuta_assunto"]]
+        assert _textos(meta) == ["Passei para a nossa coordenação clínica. Ela te responde por aqui."]
+        assert await _pedidos(sofia) == []
+
+    @pytest.mark.asyncio
+    async def test_prometeu_passar_sem_a_ferramenta_escala_do_mesmo_jeito(self, sofia, hamilton, meta):
+        modelo = ModeloDeTerapeuta(
+            _fala("Vou passar isso para a nossa coordenação clínica, ela te responde por aqui.")
+        )
+        with patch.object(llm_client, "get_llm_client", return_value=modelo):
+            await _texto_de(sofia, TACIA, "tenho uma dúvida sobre o repasse", "wamid.t1")
+
+        [escalada] = await _escaladas(sofia)
+        assert escalada.motivo == ferias.MOTIVO_OUTRO_ASSUNTO
+        assert len(_alertas(meta)) == 1
 
 
 class TestValidacao:
+    def test_so_valem_os_dias_que_ele_escreveu(self):
+        args = {
+            "data_inicio": "2027-01-05",
+            "data_fim": "2027-01-20",
+            "conversou_supervisor": True,
+            "conversou_pacientes": False,
+        }
+        dia = date(2026, 11, 30)
+        assert ferias.validar(args, dia, escritos={5, 20})[1] is None
+        # "volto dia 21": férias até o dia 20.
+        assert ferias.validar(args, dia, escritos={5, 21})[1] is None
+        assert ferias.validar(args, dia, escritos={5})[1] == ferias.DATAS_NAO_ESCRITAS
+        assert ferias.validar(args, dia, escritos={20})[1] == ferias.DATAS_NAO_ESCRITAS
+
+    def test_dias_escritos_so_do_terapeuta_e_sem_o_ano(self):
+        historico = [
+            {"role": "user", "content": "de 05/01/2027 a 20/01/2027"},
+            {"role": "assistant", "content": "Registrei para o dia 30."},
+        ]
+        assert ferias.dias_escritos(historico) == {5, 1, 20}
+
+    def test_o_que_conta_como_prometer_passar(self):
+        assert ferias._prometeu_passar("Passei para a nossa coordenação clínica.")
+        assert ferias._prometeu_passar("Certo. Vou passar para a coordenação, tá?")
+        # O fim normal do pedido de férias não é promessa de passar a conversa.
+        assert not ferias._prometeu_passar(
+            "Registrei. A nossa coordenação clínica vai conferir as respostas e dar um parecer."
+        )
+        assert not ferias._prometeu_passar("Vou passar seu pedido de férias para a coordenação.")
+
     def test_fim_antes_do_inicio(self):
         campos, erro = ferias.validar(
             {
