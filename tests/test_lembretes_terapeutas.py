@@ -281,6 +281,35 @@ class TestCron:
         assert meta == []
 
     @pytest.mark.asyncio
+    async def test_roda_a_cobranca_com_prazo(self, sofia, hamilton, meta, monkeypatch):
+        """30/11/2026: o `/tasks/cobrancas` nunca foi agendado, e a cobrança vai
+        pendurada aqui. Com prazo, porque este pedido carrega os lembretes."""
+        from unittest.mock import AsyncMock
+
+        from app.services import cobranca
+
+        rodada = AsyncMock(return_value={"enviadas": 0, "convites": 1})
+        monkeypatch.setattr(cobranca, "rodar_cobrancas", rodada)
+        resp = await _cron(sofia)
+        assert resp.json()["cobrancas"] == {"enviadas": 0, "convites": 1}
+        kwargs = rodada.await_args.kwargs
+        assert kwargs["prazo_ia"] < kwargs["prazo"]
+
+    @pytest.mark.asyncio
+    async def test_cobranca_que_falha_nao_derruba_os_lembretes(self, sofia, hamilton, meta, monkeypatch):
+        """O cron externo desliga a tarefa depois de falhas seguidas: um erro na
+        cobrança não pode levar junto a agenda dos terapeutas."""
+        from unittest.mock import AsyncMock
+
+        from app.services import cobranca
+
+        monkeypatch.setattr(cobranca, "rodar_cobrancas", AsyncMock(side_effect=RuntimeError("x")))
+        resp = await _cron(sofia)
+        assert resp.status_code == 200
+        assert resp.json()["cobrancas"] == {"erro": "falhou"}
+        assert resp.json()["agenda"] == {"enviados": 1, "falhas": 0}
+
+    @pytest.mark.asyncio
     async def test_em_producao_confere_se_a_ia_esta_de_pe(self, sofia, hamilton, meta, monkeypatch):
         """É o cron que roda de verdade a cada 30 min: sem crédito na OpenAI,
         o alerta sai daqui sem esperar paciente. Fora de produção não chama."""

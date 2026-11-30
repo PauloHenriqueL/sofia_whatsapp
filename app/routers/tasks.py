@@ -7,6 +7,7 @@ pesquisas de satisfação (Demanda C) e cobrança da mensalidade (Demanda D).
 
 import hmac
 import logging
+import time
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
@@ -32,6 +33,13 @@ from app.services import (
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/tasks", tags=["tasks"])
+
+# Contados do começo do pedido de `/tasks/lembretes-terapeutas`. Depois do
+# primeiro, a cobrança não aborda mais ninguém nesta rodada; depois do segundo,
+# não começa cobrança que chame o modelo (o convite, rápido, ainda sai). A
+# anotação vem depois, com o próprio teto de 10s.
+PRAZO_COBRANCAS_SEGUNDOS = 12
+PRAZO_COBRANCA_COM_IA_SEGUNDOS = 6
 
 
 def _token_valido(request: Request) -> bool:
@@ -83,6 +91,10 @@ async def disparar_cobrancas(request: Request, db: AsyncSession = Depends(get_db
 
     Pode rodar no mesmo cron das pesquisas; quem está em pesquisa é pulado aqui e
     cobrado por `pesquisa.finalizar` quando ela terminar.
+
+    Desde 30/11/2026 a mesma rodada vai no `/tasks/lembretes-terapeutas`, que é
+    o cron que existe de verdade. Não agende este também: duas rodadas ao mesmo
+    tempo poderiam abordar a mesma pessoa duas vezes. Fica para rodar à mão.
     """
     if not _token_valido(request):
         return JSONResponse({"error": "forbidden"}, status_code=403)
@@ -129,6 +141,7 @@ async def disparar_lembretes_terapeutas(request: Request, db: AsyncSession = Dep
     """
     if not _token_valido(request):
         return JSONResponse({"error": "forbidden"}, status_code=403)
+    inicio = time.monotonic()
     resultado = await lembretes_terapeutas.rodar(db)
     resultado["encaminhamento"] = await encaminhamento.rodar(db)
     # Mesma razão do encaminhamento para vir pendurada aqui. Confere aos poucos
@@ -137,6 +150,20 @@ async def disparar_lembretes_terapeutas(request: Request, db: AsyncSession = Dep
     # Mensagens que a equipe (ou a Sofia) programou para uma data. Aqui pelo
     # mesmo motivo: é o cron de 30 em 30 minutos que existe de verdade.
     resultado["programadas"] = await programadas.rodar(db)
+    # Cobrança da mensalidade, pelo mesmo motivo (30/11/2026): o
+    # `/tasks/cobrancas` nunca foi agendado no painel externo e a cobrança nunca
+    # rodou. Com prazo, porque este pedido carrega os lembretes dos terapeutas e
+    # o cron corta em 30s; e sem derrubar o resto se falhar.
+    try:
+        resultado["cobrancas"] = await cobranca.rodar_cobrancas(
+            db,
+            prazo=inicio + PRAZO_COBRANCAS_SEGUNDOS,
+            prazo_ia=inicio + PRAZO_COBRANCA_COM_IA_SEGUNDOS,
+        )
+    except Exception:  # noqa: BLE001 — os lembretes dos terapeutas vêm antes
+        logger.exception("Rodada de cobrança falhou; o resto do cron segue")
+        await db.rollback()
+        resultado["cobrancas"] = {"erro": "falhou"}
     # O que a pessoa já contou vai para o card "Dados coletados" quando a
     # conversa esfria, sem esperar o cadastro (ver services/anotacao.py).
     resultado["anotacoes"] = await anotacao.rodar(db)

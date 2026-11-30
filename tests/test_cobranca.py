@@ -19,8 +19,16 @@ import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.database import Base
-from app.models import Conversa
-from app.services import cobranca, config_negocio, hamilton_client, links, pagamentos, stripe_client
+from app.models import Conversa, Mensagem
+from app.services import (
+    cobranca,
+    config_negocio,
+    hamilton_client,
+    links,
+    pagamentos,
+    stripe_client,
+    whatsapp_client,
+)
 
 AGORA = datetime(2026, 8, 8, 12, 0, 0, tzinfo=timezone.utc)
 
@@ -185,17 +193,22 @@ class TestValorCobrado:
         assert cobranca.valor_mensal(conversa) == 150
 
 
+def _janela(aberta: bool):
+    return patch.object(cobranca, "_janela_aberta", AsyncMock(return_value=aberta))
+
+
 class TestEnvioQueFalha:
+    """Com a janela de 24h aberta: a cobrança sai como fala da Sofia."""
+
     @pytest.mark.asyncio
-    async def test_fora_da_janela_vai_pra_fila_da_thaina(self, session):
+    async def test_envio_que_falha_vai_pra_fila_da_thaina(self, session):
         """Falha de envio não some: marca `sem_janela` e aparece no painel.
 
-        Fora das 24h da Meta a Sofia não consegue mandar texto livre, e não há
-        template aprovado. Retentar no próximo tick seria retentar pra sempre.
+        Retentar no próximo tick seria retentar pra sempre.
         """
         conversa = await _conversa(session)
         await session.commit()
-        with patch.object(
+        with _janela(True), patch.object(
             cobranca, "_criar_link", AsyncMock(return_value="https://x")
         ), patch.object(
             cobranca, "_turno", AsyncMock(return_value="Oi, sobre a mensalidade...")
@@ -213,7 +226,7 @@ class TestEnvioQueFalha:
     async def test_envio_ok_liga_o_modo_cobranca(self, session):
         conversa = await _conversa(session)
         await session.commit()
-        with patch.object(
+        with _janela(True), patch.object(
             cobranca, "_criar_link", AsyncMock(return_value="https://x")
         ), patch.object(
             cobranca, "_turno", AsyncMock(return_value="Oi, sobre a mensalidade...")
@@ -230,12 +243,217 @@ class TestEnvioQueFalha:
         """Stripe fora do ar não cancela a cobrança: sobra o Pix."""
         conversa = await _conversa(session)
         await session.commit()
-        with patch.object(cobranca, "_criar_link", AsyncMock(return_value=None)), patch.object(
+        with _janela(True), patch.object(
+            cobranca, "_criar_link", AsyncMock(return_value=None)
+        ), patch.object(
             cobranca, "_turno", AsyncMock(return_value="Oi, a chave Pix é...")
         ), patch.object(cobranca, "_enviar", AsyncMock(return_value=True)):
             await cobranca.iniciar(session, conversa, AGORA)
         assert conversa.cobranca_status == "erro_link"
         assert cobranca.em_cobranca(conversa) is True
+
+
+async def _recebida(session, conversa, texto="Oi"):
+    """Mensagem do paciente agora: abre a janela de 24h."""
+    session.add(
+        Mensagem(conversa_id=conversa.id, direcao="recebida", origem="paciente", texto=texto)
+    )
+    await session.flush()
+
+
+def _template_ok():
+    return patch.object(
+        whatsapp_client,
+        "enviar_template",
+        AsyncMock(return_value={"messages": [{"id": "wamid.convite"}]}),
+    )
+
+
+class TestConviteForaDaJanela:
+    """Thainá, 30/11/2026: a primeira sessão acontece dias depois da última
+    mensagem do paciente, e fora da janela de 24h texto livre não chega. A Sofia
+    manda o convite aprovado e cobra quando a pessoa responder."""
+
+    @pytest.mark.asyncio
+    async def test_janela_fechada_manda_o_convite_e_nao_fala_de_dinheiro(self, session, monkeypatch):
+        conversa = await _conversa(session)
+        await session.commit()
+        monkeypatch.setitem(config_negocio._cache, "template_inicio_contato", "inicio_contato_allos")
+        with _template_ok() as envio, patch.object(
+            cobranca, "_criar_link", AsyncMock()
+        ) as link, patch.object(cobranca, "_turno", AsyncMock()) as turno:
+            ok = await cobranca.iniciar(session, conversa, AGORA)
+
+        assert ok is True
+        envio.assert_awaited_once_with("5531999998888", "inicio_contato_allos", ["Maria"])
+        link.assert_not_awaited()
+        turno.assert_not_awaited()
+        assert conversa.cobranca_status == cobranca.CONVITE
+        assert cobranca.convite_pendente(conversa) is True
+        # Ainda não está em cobrança: o relógio do lembrete não começa no convite.
+        assert cobranca.em_cobranca(conversa) is False
+        assert conversa.cobranca_iniciada_em is None
+        assert cobranca.STATUS_LABELS[cobranca.CONVITE]
+
+    @pytest.mark.asyncio
+    async def test_sem_template_vai_pra_fila_da_thaina(self, session, monkeypatch):
+        conversa = await _conversa(session)
+        await session.commit()
+        monkeypatch.setitem(config_negocio._cache, "template_inicio_contato", "")
+        ok = await cobranca.iniciar(session, conversa, AGORA)
+        assert ok is False
+        assert conversa.cobranca_status == "sem_janela"
+        assert cobranca.em_cobranca(conversa) is False
+
+    @pytest.mark.asyncio
+    async def test_quem_ja_recebeu_o_convite_nao_recebe_outro(self, session):
+        await _conversa(session, cobranca_status=cobranca.CONVITE)
+        await session.commit()
+        with patch.object(
+            hamilton_client, "get_hamilton_client", return_value=_hamilton()
+        ), patch.object(cobranca, "iniciar", AsyncMock(return_value=True)) as mock_iniciar:
+            resumo = await cobranca.rodar_cobrancas(session, AGORA)
+        mock_iniciar.assert_not_awaited()
+        assert resumo["enviadas"] == resumo["convites"] == 0
+
+    @pytest.mark.asyncio
+    async def test_resposta_ao_convite_comeca_a_cobranca_vendo_o_que_ela_disse(self, session):
+        conversa = await _conversa(session, cobranca_status=cobranca.CONVITE)
+        await _recebida(session, conversa, "Oi, pode falar")
+        await session.commit()
+        with patch.object(
+            hamilton_client, "get_hamilton_client", return_value=_hamilton()
+        ), patch.object(
+            cobranca, "_criar_link", AsyncMock(return_value="https://x")
+        ), patch.object(
+            cobranca, "_turno", AsyncMock(return_value="Oi, Maria! Sobre a mensalidade...")
+        ) as turno, patch.object(cobranca, "_enviar", AsyncMock(return_value=True)):
+            ok = await cobranca.comecar_pela_resposta(session, conversa)
+
+        assert ok is True
+        assert conversa.cobranca_status == "enviada"
+        assert cobranca.em_cobranca(conversa) is True
+        assert cobranca.convite_pendente(conversa) is False
+        historico = turno.await_args.kwargs["historico"]
+        assert any(m.get("content") == "Oi, pode falar" for m in historico)
+
+    @pytest.mark.asyncio
+    async def test_resposta_de_quem_ja_foi_resolvido_nao_cobra(self, session):
+        """A coordenação marcou como resolvido depois do convite: nada de cobrar."""
+        conversa = await _conversa(
+            session, cobranca_status=cobranca.CONVITE, cobranca_resolvida_em=AGORA
+        )
+        await _recebida(session, conversa)
+        await session.commit()
+        with patch.object(cobranca, "iniciar", AsyncMock()) as mock_iniciar:
+            ok = await cobranca.comecar_pela_resposta(session, conversa)
+        assert ok is False
+        mock_iniciar.assert_not_awaited()
+        assert cobranca.convite_pendente(conversa) is False
+
+    @pytest.mark.asyncio
+    async def test_erro_ao_comecar_nao_deixa_a_pessoa_sem_resposta(self, session):
+        conversa = await _conversa(session, cobranca_status=cobranca.CONVITE)
+        await _recebida(session, conversa)
+        await session.commit()
+        with patch.object(
+            hamilton_client, "get_hamilton_client", return_value=_hamilton()
+        ), patch.object(cobranca, "iniciar", AsyncMock(side_effect=RuntimeError("x"))):
+            ok = await cobranca.comecar_pela_resposta(session, conversa)
+        # O turno segue o caminho normal; o convite continua valendo.
+        assert ok is False
+        assert cobranca.convite_pendente(conversa) is True
+
+    @pytest.mark.asyncio
+    async def test_de_madrugada_nao_aborda_ninguem(self, session):
+        await _conversa(session)
+        await session.commit()
+        madrugada = datetime(2026, 8, 8, 5, 0, tzinfo=timezone.utc)  # 2h em Brasília
+        with patch.object(
+            hamilton_client, "get_hamilton_client", return_value=_hamilton()
+        ), patch.object(cobranca, "iniciar", AsyncMock(return_value=True)) as mock_iniciar:
+            await cobranca.rodar_cobrancas(session, madrugada)
+        mock_iniciar.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_uma_cobranca_com_o_modelo_por_rodada(self, session):
+        """Janela aberta chama a OpenAI e o Stripe: uma por rodada, o resto na
+        seguinte. A rodada divide os 30s do cron com os lembretes."""
+        a = await _conversa(session)
+        b = await _conversa(session, numero_whatsapp="5531977776666", paciente_hamilton_id=501)
+        await _recebida(session, a)
+        await _recebida(session, b)
+        await session.commit()
+        cliente = _hamilton()
+        cliente.status_primeira_consulta.return_value = {
+            500: {"primeira_consulta_realizada": True},
+            501: {"primeira_consulta_realizada": True},
+        }
+        with patch.object(hamilton_client, "get_hamilton_client", return_value=cliente), patch.object(
+            cobranca, "iniciar", AsyncMock(return_value=True)
+        ) as mock_iniciar:
+            resumo = await cobranca.rodar_cobrancas(session, AGORA)
+        assert mock_iniciar.await_count == 1
+        assert resumo["enviadas"] == 1
+
+    @pytest.mark.asyncio
+    async def test_prazo_estourado_nao_aborda_mais_ninguem(self, session):
+        await _conversa(session)
+        await session.commit()
+        with patch.object(
+            hamilton_client, "get_hamilton_client", return_value=_hamilton()
+        ), patch.object(cobranca, "iniciar", AsyncMock(return_value=True)) as mock_iniciar:
+            await cobranca.rodar_cobrancas(session, AGORA, prazo=0.0)
+        mock_iniciar.assert_not_awaited()
+
+
+class TestRespostaAoConviteNoWebhook:
+    """O turno da resposta ao convite (`webhook._responder_turno`)."""
+
+    @pytest.mark.asyncio
+    async def test_crise_nunca_vira_cobranca(self, session):
+        from app.routers import webhook
+
+        conversa = await _conversa(session, cobranca_status=cobranca.CONVITE)
+        await _recebida(session, conversa)
+        await session.commit()
+        with patch.object(cobranca, "comecar_pela_resposta", AsyncMock()) as comecar, patch.object(
+            webhook, "processar_turno_bot", AsyncMock(return_value=None)
+        ) as turno_normal:
+            await webhook._responder_turno(session, conversa, conversa.numero_whatsapp, crise=True)
+        comecar.assert_not_awaited()
+        turno_normal.assert_awaited_once()
+        assert conversa.cobranca_status == "escalada"
+        assert cobranca.ja_abordada(conversa) and not cobranca.em_cobranca(conversa)
+
+    @pytest.mark.asyncio
+    async def test_cobranca_comecou_o_turno_normal_nao_roda(self, session):
+        from app.routers import webhook
+
+        conversa = await _conversa(session, cobranca_status=cobranca.CONVITE)
+        await session.commit()
+        with patch.object(
+            cobranca, "comecar_pela_resposta", AsyncMock(return_value=True)
+        ), patch.object(webhook, "processar_turno_bot", AsyncMock()) as turno_normal:
+            await webhook._responder_turno(session, conversa, conversa.numero_whatsapp)
+        turno_normal.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_modo_humano_sem_cobranca_volta_ao_aviso(self, session):
+        """Passou pelo portão só por causa do convite: se não cobrou, a conversa
+        é da equipe e a Sofia não conversa."""
+        from app.routers import webhook
+
+        conversa = await _conversa(session, cobranca_status=cobranca.CONVITE, modo="humano")
+        await session.commit()
+        with patch.object(
+            cobranca, "comecar_pela_resposta", AsyncMock(return_value=False)
+        ), patch.object(webhook, "processar_turno_bot", AsyncMock()) as turno_normal, patch.object(
+            webhook, "_avisar_escalada_uma_vez", AsyncMock()
+        ) as aviso:
+            await webhook._responder_turno(session, conversa, conversa.numero_whatsapp)
+        turno_normal.assert_not_awaited()
+        aviso.assert_awaited_once()
 
 
 class TestLembreteEPrazo:

@@ -24,10 +24,21 @@ novo. Por isso o modo cobrança **tem** `escalar_para_thaina`: sem ela essa rede
 de segurança não existe. O `modo` da conversa NÃO é alterado (a escalada aberta
 continua valendo pra Thainá); quem abre exceção é o portão do webhook.
 
-**Janela de 24h da Meta.** Fora dela, texto livre não sai e não temos template
-aprovado. A cobrança que não consegue ser entregue **não some**: marca
-`cobranca_status='sem_janela'` e aparece na fila "Pronto pra cobrança" do
-/painel/acompanhamento, que já existe. Vale pro lembrete também.
+**Janela de 24h da Meta: convite, depois a cobrança** (Thainá, 30/11/2026). A
+primeira sessão acontece dias depois da última mensagem do paciente, então a
+janela quase sempre está fechada quando a cobrança vai sair, e fora dela texto
+livre não chega. Fechada, a Sofia manda o template de início de contato (o mesmo
+do botão "Iniciar contato" e das mensagens programadas) e marca
+`cobranca_status='convite'`. Quando a pessoa responde, o webhook chama
+`comecar_pela_resposta`, que revalida tudo e começa a cobrança naquele turno,
+com a janela aberta. Mensagem que não sai, de um jeito ou de outro, **não some**:
+marca `cobranca_status='sem_janela'` e aparece na fila "Pronto pra cobrança" do
+/painel/acompanhamento. Vale pro lembrete também.
+
+**Quem chama a rodada** é o cron dos lembretes dos terapeutas, de 30 em 30
+minutos (`/tasks/lembretes-terapeutas`), com prazo, porque o `/tasks/cobrancas`
+nunca foi agendado no painel externo e a cobrança nunca rodou até 30/11/2026.
+Abordagem nova só das 8h às 20h.
 
 **A entrada é sempre a mensalidade cheia**, idêntica no Pix e no cartão — ver o
 porquê em `pagamentos.criar_assinatura_mensalidade`.
@@ -35,7 +46,9 @@ porquê em `pagamentos.criar_assinatura_mensalidade`.
 
 import json
 import logging
+import time
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -78,7 +91,16 @@ STATUS_LABELS = {
     "sem_janela": "Fora da janela de 24h — precisa de contato manual",
     "erro_link": "Falha ao gerar o link de pagamento",
     "assumida": "Interrompida — a Thainá assumiu a conversa",
+    "convite": "Convite enviado: a cobrança começa quando a pessoa responder",
 }
+
+# Janela fechada: a Sofia mandou o convite e espera a resposta para cobrar.
+CONVITE = "convite"
+CHAVE_CONVITE = "cobranca_convite_em"  # em `dados_coletados`, só para consulta
+
+# Abordagem nova (convite ou cobrança) só de dia, como o "em pouco tempo" da
+# escalada (escalation.HORA_ABRE/HORA_FECHA). O cron roda de madrugada também.
+HORA_ABRE, HORA_FECHA = 8, 20
 
 
 class CobrancaError(Exception):
@@ -109,6 +131,11 @@ def ja_abordada(conversa: Conversa) -> bool:
     esta coluna que impede a pessoa de ser cobrada de novo a cada tick do cron.
     """
     return conversa.cobranca_iniciada_em is not None
+
+
+def convite_pendente(conversa: Conversa) -> bool:
+    """A Sofia mandou o convite (janela fechada) e espera a resposta para cobrar."""
+    return conversa.cobranca_status == CONVITE and conversa.cobranca_iniciada_em is None
 
 
 def e_parceria(conversa: Conversa) -> bool:
@@ -227,15 +254,80 @@ async def _criar_link(db: AsyncSession, conversa: Conversa) -> str | None:
     return await links.encurtar(db, resultado["link"], conversa.id)
 
 
-async def iniciar(db: AsyncSession, conversa: Conversa, agora: datetime | None = None) -> bool:
+async def _janela_aberta(db: AsyncSession, conversa: Conversa, agora: datetime) -> bool:
+    from app.services import inicio_contato
+
+    return inicio_contato.janela_aberta(await inicio_contato.janela_ate(db, conversa), agora)
+
+
+def _no_horario(agora: datetime) -> bool:
+    hora = agora.astimezone(ZoneInfo("America/Sao_Paulo")).hour
+    return HORA_ABRE <= hora < HORA_FECHA
+
+
+def _marcar_sem_janela(conversa: Conversa, agora: datetime) -> None:
+    conversa.cobranca_iniciada_em = agora
+    conversa.cobranca_encerrada_em = agora
+    conversa.cobranca_status = "sem_janela"
+
+
+async def _convidar(db: AsyncSession, conversa: Conversa, agora: datetime) -> bool:
+    """Janela fechada: manda o convite aprovado e espera a pessoa responder.
+
+    Não cria link nem fala de dinheiro: o convite é o template de início de
+    contato, com o primeiro nome. A cobrança de verdade sai na resposta
+    (`comecar_pela_resposta`). Sem template configurado, ou com o envio
+    recusado, o caso vai para a fila da Thainá como antes (`sem_janela`).
+    """
+    from app.services import inicio_contato
+
+    template = inicio_contato.template_configurado()
+    nome = inicio_contato._primeiro_nome(conversa)
+    try:
+        if not template:
+            raise whatsapp_client.WhatsAppError("template de início de contato não configurado")
+        resposta = await whatsapp_client.enviar_template(conversa.numero_whatsapp, template, [nome])
+    except whatsapp_client.WhatsAppError as exc:
+        logger.error("Convite da cobrança da conversa %s não saiu: %s", conversa.id, exc)
+        _marcar_sem_janela(conversa, agora)
+        await db.commit()
+        return False
+    await conversation.registrar_mensagem_enviada(
+        db,
+        conversa,
+        inicio_contato.texto_do_convite(nome),
+        origem="bot",
+        tipo="template",
+        whatsapp_message_id=whatsapp_client.id_da_resposta(resposta),
+    )
+    conversa.cobranca_status = CONVITE
+    dados = dict(conversa.dados_coletados or {})
+    dados[CHAVE_CONVITE] = agora.isoformat()
+    conversa.dados_coletados = dados
+    await db.commit()
+    logger.info("Cobrança da conversa %s: janela fechada, convite enviado", conversa.id)
+    return True
+
+
+async def iniciar(
+    db: AsyncSession,
+    conversa: Conversa,
+    agora: datetime | None = None,
+    historico: list[dict] | None = None,
+) -> bool:
     """Manda a mensagem de cobrança e liga o modo cobrança.
+
+    Com a janela de 24h fechada, manda o convite (`_convidar`) e para aí: a
+    cobrança começa quando a pessoa responder. `historico` vem preenchido nesse
+    caso, para a fala responder ao que ela disse.
 
     Só marca a conversa se a mensagem realmente saiu — mas, ao contrário da
     pesquisa, uma falha aqui **não** deixa o caso voltar no próximo tick em
-    silêncio: marca `sem_janela` e joga pra fila da Thainá, porque a causa provável
-    é a janela de 24h da Meta ter fechado, e ela não reabre sozinha.
+    silêncio: marca `sem_janela` e joga pra fila da Thainá.
     """
     agora = agora or _agora()
+    if not await _janela_aberta(db, conversa, agora):
+        return await _convidar(db, conversa, agora)
     link = await _criar_link(db, conversa)
     # O contrato entra na MESMA mensagem que o pagamento: são a mesma decisão pra
     # o paciente (fechar). Separar em duas etapas de 44h cada empilharia ~4 dias
@@ -245,16 +337,19 @@ async def iniciar(db: AsyncSession, conversa: Conversa, agora: datetime | None =
 
     try:
         resposta = await _turno(
-            db, conversa, link, historico=[], abertura=True, contrato_dados=contrato_dados
+            db,
+            conversa,
+            link,
+            historico=list(historico or []),
+            abertura=True,
+            contrato_dados=contrato_dados,
         )
     except llm_client.LLMError as exc:
         logger.error("Não consegui gerar a fala da cobrança (conversa %s): %s", conversa.id, exc)
         return False
 
     if not await _enviar(db, conversa, resposta):
-        conversa.cobranca_iniciada_em = agora
-        conversa.cobranca_encerrada_em = agora
-        conversa.cobranca_status = "sem_janela"
+        _marcar_sem_janela(conversa, agora)
         await db.commit()
         logger.warning("Cobrança da conversa %s não saiu; foi pra fila da Thainá", conversa.id)
         return False
@@ -308,6 +403,41 @@ async def encadear(db: AsyncSession, conversa: Conversa) -> bool:
     return await iniciar(db, conversa)
 
 
+async def comecar_pela_resposta(db: AsyncSession, conversa: Conversa) -> bool:
+    """A pessoa respondeu ao convite: a cobrança começa neste turno.
+
+    Revalida tudo (a coordenação pode ter marcado como resolvida, uma pesquisa
+    pode ter começado, o Hamilton pode ter desmarcado a sessão). Devolve se a
+    cobrança começou; se não, o turno segue o caminho normal. Erro inesperado
+    não pode deixar a pessoa sem resposta: desfaz, registra e devolve False (o
+    convite continua valendo e a próxima mensagem tenta de novo).
+    """
+    if not convite_pendente(conversa):
+        return False
+    if not await _elegivel(db, conversa):
+        conversa.cobranca_status = None
+        await db.commit()
+        return False
+    try:
+        historico = await conversation.carregar_historico(db, conversa)
+        return await iniciar(db, conversa, historico=historico)
+    except Exception:  # noqa: BLE001 — a mensagem da pessoa precisa de resposta
+        logger.exception("Cobrança da conversa %s não começou na resposta ao convite", conversa.id)
+        await db.rollback()
+        await db.refresh(conversa)  # o rollback expira o objeto; o turno ainda o lê
+        return False
+
+
+async def desistir_do_convite(db: AsyncSession, conversa: Conversa, status: str) -> None:
+    """A resposta ao convite foi crise ou coisa que a equipe precisa ver: a
+    cobrança automática não acontece mais nesta conversa (fica com a equipe)."""
+    agora = _agora()
+    conversa.cobranca_iniciada_em = agora
+    conversa.cobranca_encerrada_em = agora
+    conversa.cobranca_status = status
+    await db.commit()
+
+
 # --------------------------------------------------------------------------- #
 # Cron
 # --------------------------------------------------------------------------- #
@@ -339,25 +469,53 @@ async def _elegivel(db: AsyncSession, conversa: Conversa) -> bool:
     return bool(status.get(conversa.paciente_hamilton_id, {}).get("primeira_consulta_realizada"))
 
 
-async def rodar_cobrancas(db: AsyncSession, agora: datetime | None = None) -> dict:
-    """Tick do cron: aborda quem já teve a 1ª sessão e acompanha quem foi abordado."""
+async def rodar_cobrancas(
+    db: AsyncSession,
+    agora: datetime | None = None,
+    prazo: float | None = None,
+    prazo_ia: float | None = None,
+) -> dict:
+    """Tick do cron: aborda quem já teve a 1ª sessão e acompanha quem foi abordado.
+
+    `prazo` e `prazo_ia` são instantes de `time.monotonic()`: passado o
+    primeiro, não aborda mais ninguém nesta rodada; passado o segundo, não
+    começa cobrança que precise do modelo (convite, que é rápido, ainda sai).
+    Quem fica para trás é abordado na rodada seguinte. Sem eles, sem limite.
+    """
     agora = agora or _agora()
     if not config_negocio.valor("cobranca_ativa"):
         logger.info("Cobrança desligada no painel; nada a fazer")
-        return {"enviadas": 0, "lembretes": 0, "encerradas": 0}
+        return {"enviadas": 0, "convites": 0, "lembretes": 0, "encerradas": 0}
 
-    enviadas = await _iniciar_pendentes(db, agora)
+    abordagens = {"enviadas": 0, "convites": 0}
+    if _no_horario(agora):
+        abordagens = await _iniciar_pendentes(db, agora, prazo, prazo_ia)
     acompanhamento = await _acompanhar_em_curso(db, agora)
-    resumo = {"enviadas": enviadas, **acompanhamento}
+    resumo = {**abordagens, **acompanhamento}
     logger.info("Cobranças: %s", resumo)
     return resumo
 
 
-async def _iniciar_pendentes(db: AsyncSession, agora: datetime) -> int:
+# Por rodada, no máximo uma cobrança que chama o modelo: são alguns segundos de
+# OpenAI e de Stripe, e a rodada divide os 30s do cron com os lembretes.
+ABORDAGENS_COM_IA_POR_RODADA = 1
+
+
+def _passou(prazo: float | None) -> bool:
+    return prazo is not None and time.monotonic() >= prazo
+
+
+async def _iniciar_pendentes(
+    db: AsyncSession,
+    agora: datetime,
+    prazo: float | None = None,
+    prazo_ia: float | None = None,
+) -> dict:
     """Aborda quem já teve a primeira consulta realizada e ainda não foi cobrado.
 
     O filtro pesado (SQL) roda antes; o Hamilton só é consultado pra quem sobrou,
-    numa chamada só — o endpoint aceita a lista inteira de ids.
+    numa chamada só — o endpoint aceita a lista inteira de ids. Quem já recebeu
+    o convite e não respondeu não recebe outro.
     """
     from app.services import pesquisa
 
@@ -376,9 +534,14 @@ async def _iniciar_pendentes(db: AsyncSession, agora: datetime) -> int:
         .scalars()
         .all()
     )
-    candidatas = [c for c in candidatas if not e_parceria(c) and not pesquisa.em_pesquisa(c)]
+    candidatas = [
+        c
+        for c in candidatas
+        if not e_parceria(c) and not pesquisa.em_pesquisa(c) and not convite_pendente(c)
+    ]
+    resumo = {"enviadas": 0, "convites": 0}
     if not candidatas:
-        return 0
+        return resumo
 
     try:
         status = await hamilton_client.get_hamilton_client().status_primeira_consulta(
@@ -386,16 +549,24 @@ async def _iniciar_pendentes(db: AsyncSession, agora: datetime) -> int:
         )
     except hamilton_client.HamiltonError as exc:
         logger.error("Hamilton fora do ar; nenhuma cobrança nesta rodada: %s", exc)
-        return 0
+        return resumo
 
-    enviadas = 0
+    com_ia = 0
     for conversa in candidatas:
+        if _passou(prazo):
+            break
         info = status.get(conversa.paciente_hamilton_id) or {}
         if not info.get("primeira_consulta_realizada"):
             continue
+        if await _janela_aberta(db, conversa, agora):
+            # Vai chamar o modelo e o Stripe: só uma por rodada, e só no começo dela.
+            if com_ia >= ABORDAGENS_COM_IA_POR_RODADA or _passou(prazo_ia):
+                continue
+            com_ia += 1
         if await iniciar(db, conversa, agora):
-            enviadas += 1
-    return enviadas
+            chave = "convites" if conversa.cobranca_status == CONVITE else "enviadas"
+            resumo[chave] += 1
+    return resumo
 
 
 async def _acompanhar_em_curso(db: AsyncSession, agora: datetime) -> dict:
@@ -511,6 +682,13 @@ async def _turno(
                     "conhece esta pessoa — NÃO se reapresente e NÃO recomece um "
                     "atendimento. Se a conversa anterior terminou em outro assunto, "
                     "faça a transição com naturalidade antes de falar de pagamento.]"
+                    + (
+                        " [A janela do WhatsApp estava fechada: a pessoa recebeu só um "
+                        "convite curto da equipe da Allos e acabou de responder. Responda "
+                        "ao que ela disse, em poucas palavras, e então abra o assunto.]"
+                        if historico
+                        else ""
+                    )
                 ),
             }
         )

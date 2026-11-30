@@ -828,8 +828,12 @@ async def ingerir_mensagem(mensagem: dict[str, Any]) -> None:
             # `gratuidade`/`preco`/`crise`: o caso de borda se resolve pela pessoa
             # reagir e a Sofia escalar de novo (por isso os dois modos têm a tool
             # de escalada). Risco registrado em docs/historico/01-EM-ANDAMENTO.md.
+            # O convite da cobrança (janela fechada) também fura: a resposta a
+            # ele é a hora de cobrar (ver `cobranca.comecar_pela_resposta`).
             if conversa.modo == "humano" and not (
-                pesquisa.em_pesquisa(conversa) or cobranca.em_cobranca(conversa)
+                pesquisa.em_pesquisa(conversa)
+                or cobranca.em_cobranca(conversa)
+                or cobranca.convite_pendente(conversa)
             ):
                 await _avisar_escalada_uma_vez(session, conversa, numero)
                 return
@@ -864,7 +868,7 @@ async def ingerir_mensagem(mensagem: dict[str, Any]) -> None:
 
             # Crise não espera a janela de agrupamento: responde na hora.
             if _contem_sinal_de_crise(texto):
-                await _responder_turno(session, conversa, numero)
+                await _responder_turno(session, conversa, numero, crise=True)
                 return
 
     # Texto normal: (re)agenda o turno pra depois da janela; a rajada reseta o
@@ -1038,16 +1042,18 @@ async def _turno_agendado(numero: str) -> None:
                     await ferias.responder(session, conversa, numero)
                 return
             # Pode ter virado modo humano (ex.: áudio no meio da rajada): não
-            # responde — salvo pesquisa/cobrança em curso, mesma exceção do portão
-            # em `ingerir_mensagem`.
+            # responde — salvo pesquisa/cobrança em curso ou convite da cobrança,
+            # mesma exceção do portão em `ingerir_mensagem`.
             if conversa.modo == "humano" and not (
-                pesquisa.em_pesquisa(conversa) or cobranca.em_cobranca(conversa)
+                pesquisa.em_pesquisa(conversa)
+                or cobranca.em_cobranca(conversa)
+                or cobranca.convite_pendente(conversa)
             ):
                 return
             await _responder_turno(session, conversa, numero)
 
 
-async def _responder_turno(session, conversa, numero: str) -> None:
+async def _responder_turno(session, conversa, numero: str, crise: bool = False) -> None:
     """Gera a resposta do bot (uma chamada ao LLM) e envia em bolhas."""
     # Pesquisa de satisfação em curso: a conversa roda com o prompt da pesquisa,
     # não com o de acolhimento. A pessoa já é paciente — retomar o fluxo de
@@ -1064,6 +1070,20 @@ async def _responder_turno(session, conversa, numero: str) -> None:
     if cobranca.em_cobranca(conversa):
         await cobranca.responder(session, conversa, numero)
         return
+
+    # Respondeu ao convite da cobrança (mandado com a janela fechada): é agora
+    # que a cobrança começa, com a janela aberta. Crise nunca vira cobrança: a
+    # cobrança automática desiste e a conversa segue para a escalada de sempre.
+    # Se não der para cobrar e a conversa for da equipe (modo humano), ela só
+    # passou pelo portão por causa do convite: volta ao aviso de sempre.
+    if cobranca.convite_pendente(conversa):
+        if crise:
+            await cobranca.desistir_do_convite(session, conversa, "escalada")
+        elif await cobranca.comecar_pela_resposta(session, conversa):
+            return
+        if conversa.modo == "humano":
+            await _avisar_escalada_uma_vez(session, conversa, numero)
+            return
 
     resposta = await processar_turno_bot(session, conversa)
     await session.commit()

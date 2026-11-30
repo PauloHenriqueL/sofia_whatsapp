@@ -873,9 +873,20 @@ A Sofia cobra a mensalidade sozinha depois da primeira sessão. Exige ler
 - **Comprovante só no Pix** — no cartão o Stripe confirma sozinho. Anexo em cobrança
   marca `cobranca_status='comprovante'` e **escala pra Thainá**: a Sofia nunca confirma
   vaga ao receber uma imagem que não leu.
-- **Janela de 24h da Meta.** Fora dela a mensagem não sai e **não há template aprovado**:
-  marca `sem_janela` e aparece na fila "Pronto pra cobrança" que já existe (não há fila
-  nova). Vale pro lembrete também.
+- **Janela de 24h da Meta: convite, depois a cobrança** (Thainá, 30/11/2026). A primeira
+  sessão acontece dias depois da última mensagem do paciente, então a janela quase sempre
+  está fechada. Fechada, `iniciar` manda o template de início de contato (o mesmo do botão
+  "Iniciar contato" e das programadas), sem link e sem falar de dinheiro, e marca
+  `cobranca_status='convite'`. A resposta da pessoa passa pelo portão do modo humano e
+  `webhook._responder_turno` chama `cobranca.comecar_pela_resposta`, que revalida tudo e
+  começa a cobrança naquele turno, vendo o que ela disse. Crise nunca vira cobrança
+  (`desistir_do_convite`, status `escalada`). Sem template, ou com envio recusado:
+  `sem_janela`, na fila "Pronto pra cobrança". Vale pro lembrete também.
+- **Quem chama a rodada é o `/tasks/lembretes-terapeutas`** (30 em 30 min), desde
+  30/11/2026: o `/tasks/cobrancas` nunca foi agendado no painel externo, e a cobrança
+  nunca tinha rodado. Com prazo contado do começo do pedido (12s para abordar, 6s para
+  começar cobrança que chama o modelo, uma por rodada), só das 8h às 20h, e dentro de
+  `try`: erro na cobrança não derruba os lembretes dos terapeutas.
 - **Desligada por padrão** (`cobranca_ativa`), igual às travas `SOFIA_PESQUISAS_*` do
   Hamilton: fluxo automático que fala de dinheiro com paciente sobe dark.
 - `oferecer_desconto` **não** entra em `TOOLS_COBRANCA`. Quem não pode pagar vira
