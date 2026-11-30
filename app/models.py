@@ -4,11 +4,12 @@ Esquema conforme docs/referencia/sofia_briefing.md. JSON portável (JSONB em Pos
 JSON em SQLite) e timestamps com timezone.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     JSON,
     Boolean,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -378,3 +379,38 @@ class MensagemProgramada(Base):
     retomada_usada_em: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
+
+class PedidoFerias(Base):
+    """Um terapeuta pediu férias pela Sofia (ver services/ferias.py).
+
+    Pedido da Thainá (30/11/2026): ela precisa saber, na hora de encaminhar um
+    paciente, se o terapeuta vai se ausentar. A Sofia colhe o período e duas
+    respostas (conversou com o supervisor? com os pacientes?), e a coordenação
+    dá o parecer pelo painel. **O Hamilton não sabe de nada disso**: o pedido
+    mora aqui, ligado ao `terapeuta_id` que o Hamilton devolveu ao reconhecer o
+    telefone, e é por esse id que a tela de encaminhamento o encontra.
+    """
+
+    __tablename__ = "pedido_ferias"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    conversa_id: Mapped[int] = mapped_column(
+        ForeignKey("conversa.id", ondelete="CASCADE"), index=True
+    )
+    # Id do terapeuta no Hamilton. NULL quando a conversa foi marcada à mão como
+    # terapeuta e o Hamilton não reconhece o número: o pedido vale, mas não
+    # aparece no encaminhamento.
+    terapeuta_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    terapeuta_nome: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    data_inicio: Mapped[date] = mapped_column(Date)
+    data_fim: Mapped[date] = mapped_column(Date)
+    conversou_supervisor: Mapped[bool] = mapped_column(Boolean)
+    conversou_pacientes: Mapped[bool] = mapped_column(Boolean)
+    observacao: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # "pendente" (esperando parecer), "aprovado" ou "recusado".
+    status: Mapped[str] = mapped_column(String(10), default="pendente", index=True)
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    decidido_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Username de quem deu o parecer no painel.
+    decidido_por: Mapped[str | None] = mapped_column(String(50), nullable=True)

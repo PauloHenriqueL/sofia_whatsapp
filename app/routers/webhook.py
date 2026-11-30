@@ -24,6 +24,7 @@ from app.services import (
     conversation,
     encaminhamento,
     escalation,
+    ferias,
     inicio_contato,
     lembretes_terapeutas,
     llm_client,
@@ -893,7 +894,9 @@ async def _responder_a_terapeuta(session, conversa, mensagem: dict[str, Any]) ->
     - Modo humano: mais nada. Alguém da equipe está falando com o terapeuta pelo
       painel, e "este número não lê respostas" no meio disso seria mentira.
     - Toque em botão do lembrete: os detalhes (balões do Hamilton).
-    - O resto: a resposta fixa, no máximo uma por hora.
+    - Texto: a conversa de férias (`ferias.responder`), depois da mesma janela
+      de agrupamento do paciente. Até 30/11/2026 era a resposta fixa.
+    - O resto (áudio, imagem): a resposta fixa, no máximo uma por hora.
     """
     tipo = mensagem.get("type")
     wamid = mensagem.get("id")
@@ -911,6 +914,11 @@ async def _responder_a_terapeuta(session, conversa, mensagem: dict[str, Any]) ->
     codigo = botao.get("payload") or botao.get("text")
     if tipo == "button" and codigo:
         await lembretes_terapeutas.responder_botao(session, conversa, wamid, codigo)
+        return
+    if tipo == "text":
+        serializacao.agendar(
+            conversa.numero_whatsapp, config_negocio.valor("debounce_segundos"), _turno_agendado
+        )
         return
     await lembretes_terapeutas.responder_terapeuta(session, conversa, wamid)
 
@@ -1021,8 +1029,13 @@ async def _turno_agendado(numero: str) -> None:
             conversa = await conversation.obter_conversa_por_numero(session, numero)
             if conversa is None:
                 return
-            # Marcada como terapeuta enquanto o turno esperava a janela.
+            # Conversa de terapeuta: o turno é o do pedido de férias (ver
+            # services/ferias.py). Também cobre a conversa marcada como de
+            # terapeuta enquanto o turno esperava a janela. Em modo humano alguém
+            # da equipe está falando com ele: a Sofia fica quieta.
             if conversa.eh_terapeuta:
+                if conversa.modo != "humano":
+                    await ferias.responder(session, conversa, numero)
                 return
             # Pode ter virado modo humano (ex.: áudio no meio da rajada): não
             # responde — salvo pesquisa/cobrança em curso, mesma exceção do portão

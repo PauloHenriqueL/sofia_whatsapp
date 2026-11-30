@@ -20,6 +20,7 @@ from app.services import (
     llm_client,
 )
 from app.services import encaminhamento as encaminhamento_service
+from app.services import ferias as ferias_service
 from app.services import hoje as hoje_service
 from app.services import inicio_contato, metricas, midia, painel, programadas, usuarios, whatsapp_client
 
@@ -190,7 +191,11 @@ async def _pagina_de_conversas(db, filtro, busca, ordem, dir_, pagina: int, list
 
 @router.get("/")
 async def pagina_hoje(
-    request: Request, db: AsyncSession = Depends(get_db), proposta: str = "", aviso: str = "",
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    proposta: str = "",
+    aviso: str = "",
+    feito: str = "",
 ):
     """A home do painel: o que precisa de uma pessoa, num lugar só.
 
@@ -206,11 +211,35 @@ async def pagina_hoje(
             "aba_ativa": "hoje",
             **dados,
             "encaminhar": await encaminhamento_service.fila_para_painel(),
+            "ferias_pendentes": await ferias_service.pendentes(db),
+            "ferias_feito": feito,
             "proposta_enviada": proposta,
             "aviso_encaminhamento": aviso,
             "ia_bloqueada_desde": llm_client.bloqueada_desde,
         },
     )
+
+
+# --- Pedido de férias dos terapeutas ----------------------------------------
+# A Sofia colhe o pedido (services/ferias.py); a coordenação dá o parecer aqui.
+# Marcar não escreve ao terapeuta: quem responde a ele é a coordenação, na
+# conversa (decisão da Thainá, 30/11/2026).
+
+
+@router.post("/ferias/{pedido_id}/parecer")
+async def parecer_ferias(
+    request: Request,
+    pedido_id: int,
+    decisao: str = Form(...),
+    db: AsyncSession = Depends(get_db),
+):
+    if decisao not in ("aprovar", "recusar"):
+        raise HTTPException(status_code=400, detail="Decisão inválida")
+    usuario = request.session.get("usuario") or "equipe"
+    if not await ferias_service.decidir(db, pedido_id, decisao == "aprovar", usuario):
+        raise HTTPException(status_code=404, detail="Pedido não encontrado")
+    feito = "ferias_aprovadas" if decisao == "aprovar" else "ferias_recusadas"
+    return RedirectResponse(f"/painel/?feito={feito}", status_code=303)
 
 
 # --- Encaminhamento assistido ----------------------------------------------
@@ -224,7 +253,17 @@ _ERROS_RESERVA = {
 }
 
 
-async def _contexto_encaminhamento(request: Request, enc_id: int, erro: str = "") -> dict | None:
+async def _candidatos_com_ferias(db: AsyncSession, candidatos: list[dict]) -> list[dict]:
+    """Os candidatos do Hamilton com as férias pedidas na Sofia (por terapeuta)."""
+    ids = [(c.get("terapeuta") or {}).get("id") for c in candidatos]
+    return encaminhamento_service.preparar_candidatos(
+        candidatos, ferias=await ferias_service.por_terapeuta(db, ids)
+    )
+
+
+async def _contexto_encaminhamento(
+    request: Request, db: AsyncSession, enc_id: int, erro: str = ""
+) -> dict | None:
     cliente = hamilton_client.get_hamilton_client()
     item = await encaminhamento_service.item_da_fila(enc_id, cliente)
     if item is None:
@@ -242,17 +281,19 @@ async def _contexto_encaminhamento(request: Request, enc_id: int, erro: str = ""
         "etiquetas": encaminhamento_service.etiquetas(criterios, abordagens),
         "abordagens": sorted(abordagens.items(), key=lambda a: a[1]),
         "recusa": item.get("ultima_recusa"),
-        "candidatos": encaminhamento_service.preparar_candidatos(resposta.get("candidatos") or []),
+        "candidatos": await _candidatos_com_ferias(db, resposta.get("candidatos") or []),
         "dias": list(enumerate(encaminhamento_service.DIAS_LONGOS)),
         "erro": _ERROS_RESERVA.get(erro, ""),
     }
 
 
 @router.get("/encaminhamentos/{enc_id}")
-async def pagina_encaminhamento(request: Request, enc_id: int, erro: str = ""):
+async def pagina_encaminhamento(
+    request: Request, enc_id: int, erro: str = "", db: AsyncSession = Depends(get_db)
+):
     """Escolher o terapeuta de um paciente da fila."""
     try:
-        contexto = await _contexto_encaminhamento(request, enc_id, erro)
+        contexto = await _contexto_encaminhamento(request, db, enc_id, erro)
     except hamilton_client.HamiltonError as exc:
         logger.error("Tela de encaminhamento %s sem Hamilton: %s", enc_id, exc)
         return RedirectResponse("/painel/?aviso=hamilton", status_code=303)
@@ -270,6 +311,7 @@ async def buscar_candidatos(
     abordagem_id: str = Form(""),
     dia: list[str] = Form([]),
     hora: list[str] = Form([]),
+    db: AsyncSession = Depends(get_db),
 ):
     """Refaz a lista com os critérios que a Thainá ajustou (HTMX) e grava o
     ajuste no pedido, para uma recusa futura já reabrir com ele."""
@@ -289,7 +331,7 @@ async def buscar_candidatos(
     return templates.TemplateResponse("_candidatos_fragment.html", {
         "request": request,
         "enc_id": enc_id,
-        "candidatos": encaminhamento_service.preparar_candidatos(resposta.get("candidatos") or []),
+        "candidatos": await _candidatos_com_ferias(db, resposta.get("candidatos") or []),
     })
 
 

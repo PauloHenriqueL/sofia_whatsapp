@@ -12,10 +12,19 @@
           {{ c.terapeuta.abordagem or 'sem abordagem' }}
           · {{ c.terapeuta.modalidade or 'sem modalidade' }}
           · {{ c.horas }}h livres na semana
+          {% if c.carga %}· {{ c.carga }}{% endif %}
         </div>
       </div>
       {% if loop.first %}<span class="chip chip--ok">mais indicado</span>{% endif %}
     </div>
+    {# Férias pedidas pela Sofia (pendentes ou aprovadas, ainda não acabadas). #}
+    {% if c.ferias %}
+    <div class="enc-motivos">
+      {% for f in c.ferias %}
+      <span class="chip chip--atencao"><i class="bi bi-airplane"></i> {{ f.texto }}{% if f.em_curso %} · em curso{% endif %}</span>
+      {% endfor %}
+    </div>
+    {% endif %}
     {% if c.motivos %}
     <div class="enc-motivos">
       {% for m in c.motivos %}

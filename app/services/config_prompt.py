@@ -118,9 +118,18 @@ PROMPTS: dict[str, Prompt] = {
         True,
         "bot",
     ),
+    # Conversa com TERAPEUTA da equipe (30/11/2026): hoje só o pedido de férias.
+    # Substitui o prompt principal quando a conversa é de terapeuta; os dados do
+    # dia, o nome e os pedidos dele entram em runtime (ver services/ferias.py).
+    "prompt_terapeuta": Prompt(
+        "Terapeuta: pedido de férias",
+        _DIR / "terapeuta.md",
+        True,
+        "bot",
+    ),
 }
 
-@lru_cache(maxsize=8)
+@lru_cache(maxsize=16)
 def _ler_arquivo(caminho: Path) -> str:
     try:
         return caminho.read_text(encoding="utf-8").strip()

@@ -41,6 +41,7 @@ from app.services import (
     pesquisa,
     seguimento,
     serializacao,
+    tools,
     usuarios,
 )
 
@@ -201,25 +202,47 @@ class _LLM:
         return llm_client.LLMResposta(texto="Oi! Sou a Sofia da Allos.")
 
 
+RESPOSTA_DE_TERAPEUTA = "Por aqui eu recebo pedido de férias."
+
+
+class _LLMDeTerapeuta:
+    """Desde 30/11/2026 o texto de terapeuta vai para o roteiro de terapeuta
+    (pedido de férias, services/ferias.py). Guarda as ferramentas de cada chamada
+    para o teste conferir que nenhuma de paciente chegou ao modelo."""
+
+    def __init__(self):
+        self.ferramentas: list = []
+
+    async def gerar_resposta(self, historico, tools=None, **kwargs):
+        self.ferramentas.append(tools)
+        return llm_client.LLMResposta(texto=RESPOSTA_DE_TERAPEUTA)
+
+    def so_roteiro_de_terapeuta(self) -> bool:
+        return bool(self.ferramentas) and all(
+            f == tools.TOOLS_TERAPEUTA for f in self.ferramentas
+        )
+
+
 class TestMarcadaAMaoEscreve:
     """Quem o Hamilton não reconhece e alguém marcou no painel."""
 
     @pytest.mark.asyncio
-    async def test_guarda_a_mensagem_e_responde_o_texto_fixo_sem_llm(self, sofia, hamilton, meta):
+    async def test_guarda_a_mensagem_e_responde_pelo_roteiro_de_terapeuta(
+        self, sofia, hamilton, meta
+    ):
         cid = await _nova(sofia, RENATO, eh_terapeuta=True, contato_conferido_por=contato.MANUAL)
+        modelo = _LLMDeTerapeuta()
 
-        with patch("app.routers.webhook.llm_client.get_llm_client") as llm:
+        with patch("app.routers.webhook.llm_client.get_llm_client", return_value=modelo):
             await _mensagem_de(sofia, RENATO, "oi, quem atende a Marina?", "wamid.r1")
-            await _mensagem_de(sofia, RENATO, "alguém?", "wamid.r2")
-        llm.assert_not_called()
 
-        # A resposta fixa sai uma vez só, mesmo com duas mensagens seguidas.
-        assert _textos(meta) == [lembretes_terapeutas.RESPOSTA_TERAPEUTA]
-        # Nada se perde: as duas mensagens dele e a resposta ficam na conversa.
+        # Terapeuta não vira lead: só o roteiro de terapeuta, sem ferramenta de paciente.
+        assert modelo.so_roteiro_de_terapeuta()
+        assert _textos(meta) == [RESPOSTA_DE_TERAPEUTA]
+        # Nada se perde: a mensagem dele e a resposta ficam na conversa.
         assert [(m.direcao, m.texto) for m in await _mensagens(sofia, cid)] == [
             ("recebida", "oi, quem atende a Marina?"),
-            ("enviada", lembretes_terapeutas.RESPOSTA_TERAPEUTA),
-            ("recebida", "alguém?"),
+            ("enviada", RESPOSTA_DE_TERAPEUTA),
         ]
 
     @pytest.mark.asyncio
@@ -244,15 +267,16 @@ class TestHamiltonReconhece:
         self, sofia, hamilton, meta
     ):
         cid = await _nova(sofia, TACIA)  # nasceu antes da regra, como lead
+        modelo = _LLMDeTerapeuta()
 
-        with patch("app.routers.webhook.llm_client.get_llm_client") as llm:
+        with patch("app.routers.webhook.llm_client.get_llm_client", return_value=modelo):
             await _mensagem_de(sofia, TACIA, "ok, obrigada!", "wamid.t1")
-        llm.assert_not_called()
+        assert modelo.so_roteiro_de_terapeuta()
 
         conversa = await _ler(sofia, cid)
         assert conversa.eh_terapeuta is True
         assert conversa.contato_conferido_por == contato.HAMILTON
-        assert _textos(meta) == [lembretes_terapeutas.RESPOSTA_TERAPEUTA]
+        assert _textos(meta) == [RESPOSTA_DE_TERAPEUTA]
 
     @pytest.mark.asyncio
     async def test_marcada_a_mao_como_paciente_vence_o_hamilton(self, sofia, hamilton, meta):
@@ -299,12 +323,13 @@ class TestModoTeste:
         """Caso da Amanda (23/11): com o modo teste ligado para a equipe, o
         terapeuta de verdade que responde a um lembrete não pode virar lead."""
         cid = await _nova(sofia, RENATO, eh_terapeuta=True, contato_conferido_por=contato.HAMILTON)
+        modelo = _LLMDeTerapeuta()
 
-        with patch("app.routers.webhook.llm_client.get_llm_client") as llm:
+        with patch("app.routers.webhook.llm_client.get_llm_client", return_value=modelo):
             await _mensagem_de(sofia, RENATO, "Não tem paciente sem registro de pagamento", "wamid.r1")
 
-        llm.assert_not_called()
-        assert _textos(meta) == [lembretes_terapeutas.RESPOSTA_TERAPEUTA]
+        assert modelo.so_roteiro_de_terapeuta()
+        assert _textos(meta) == [RESPOSTA_DE_TERAPEUTA]
         assert (await _ler(sofia, cid)).eh_terapeuta is True
 
     @pytest.mark.asyncio
@@ -333,20 +358,22 @@ class TestModoTeste:
     async def test_desligado_o_hamilton_remarca_na_proxima_mensagem(self, sofia, hamilton, meta):
         cid = await _nova(sofia, TACIA, eh_terapeuta=False, contato_conferido_por=contato.HAMILTON)
         config_negocio._cache["numeros_modo_teste"] = ""
+        modelo = _LLMDeTerapeuta()
 
-        with patch("app.routers.webhook.llm_client.get_llm_client") as llm:
+        with patch("app.routers.webhook.llm_client.get_llm_client", return_value=modelo):
             await _mensagem_de(sofia, TACIA, "oi", "wamid.t1")
-        llm.assert_not_called()
+        assert modelo.so_roteiro_de_terapeuta()
         assert (await _ler(sofia, cid)).eh_terapeuta is True
 
     @pytest.mark.asyncio
     async def test_marcada_a_mao_como_terapeuta_continua_terapeuta(self, sofia, hamilton, meta):
         cid = await _nova(sofia, RENATO, eh_terapeuta=True, contato_conferido_por=contato.MANUAL)
+        modelo = _LLMDeTerapeuta()
 
-        with patch("app.routers.webhook.llm_client.get_llm_client") as llm:
+        with patch("app.routers.webhook.llm_client.get_llm_client", return_value=modelo):
             await _mensagem_de(sofia, RENATO, "oi", "wamid.r1")
-        llm.assert_not_called()
-        assert _textos(meta) == [lembretes_terapeutas.RESPOSTA_TERAPEUTA]
+        assert modelo.so_roteiro_de_terapeuta()
+        assert _textos(meta) == [RESPOSTA_DE_TERAPEUTA]
         assert (await _ler(sofia, cid)).eh_terapeuta is True
 
     @pytest.mark.asyncio

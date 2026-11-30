@@ -24,7 +24,14 @@ from app.database import Base
 from app.dependencies import get_db
 from app.main import app
 from app.models import Conversa
-from app.services import config_negocio, hamilton_client, lembretes_terapeutas, serializacao
+from app.services import (
+    config_negocio,
+    hamilton_client,
+    lembretes_terapeutas,
+    llm_client,
+    serializacao,
+    tools,
+)
 
 TACIA = "5531988553344"
 GEMEO = "5531977770000"  # número cadastrado em dois terapeutas
@@ -301,24 +308,31 @@ class TestCron:
 
 class TestTerapeutaRespondendo:
     @pytest.mark.asyncio
-    async def test_resposta_fixa_sem_llm_e_conversa_gravada(self, sofia, hamilton, meta):
-        with patch("app.routers.webhook.llm_client.get_llm_client") as llm:
-            await _mensagem_de(sofia, TACIA, "ok, obrigada!", "wamid.t1")
-            await _mensagem_de(sofia, TACIA, "e amanhã?", "wamid.t2")
-        llm.assert_not_called()
+    async def test_texto_vai_ao_roteiro_de_terapeuta_e_conversa_gravada(self, sofia, hamilton, meta):
+        """Desde 30/11/2026 o texto de terapeuta passa pelo roteiro de terapeuta
+        (pedido de férias). Era a resposta fixa, sem modelo."""
 
-        # Uma resposta fixa só (não repete a cada mensagem). Desde a Demanda G a
-        # conversa nasce marcada como de terapeuta, com tudo gravado.
+        class Modelo:
+            def __init__(self):
+                self.ferramentas: list = []
+
+            async def gerar_resposta(self, historico, tools=None, **kwargs):
+                self.ferramentas.append(tools)
+                return llm_client.LLMResposta(texto="Por aqui eu recebo pedido de férias.")
+
+        modelo = Modelo()
+        with patch("app.routers.webhook.llm_client.get_llm_client", return_value=modelo):
+            await _mensagem_de(sofia, TACIA, "ok, obrigada!", "wamid.t1")
+
+        assert modelo.ferramentas == [tools.TOOLS_TERAPEUTA]
         [resposta] = _textos(meta)
         assert resposta["to"] == TACIA
-        assert resposta["text"]["body"] == lembretes_terapeutas.RESPOSTA_TERAPEUTA
-        assert "Alan ou o Victor" in resposta["text"]["body"]
+        # Desde a Demanda G a conversa nasce marcada como de terapeuta, com tudo gravado.
         conversa, msgs = await _historico(sofia, TACIA)
         assert conversa.eh_terapeuta and conversa.contato_conferido_por == "hamilton"
         assert [(m.origem, m.texto) for m in msgs] == [
             ("paciente", "ok, obrigada!"),
-            ("bot", lembretes_terapeutas.RESPOSTA_TERAPEUTA),
-            ("paciente", "e amanhã?"),
+            ("bot", "Por aqui eu recebo pedido de férias."),
         ]
 
     @pytest.mark.asyncio
@@ -410,10 +424,15 @@ class TestTerapeutaTocandoNoBotao:
         assert [t["text"]["body"] for t in _textos(meta)] == [lembretes_terapeutas.RESPOSTA_TERAPEUTA]
 
     @pytest.mark.asyncio
-    async def test_texto_digitado_continua_na_resposta_fixa(self, sofia, hamilton, meta):
-        await _mensagem_de(sofia, TACIA, "obrigada!", "wamid.t1")
+    async def test_texto_digitado_nao_pede_detalhe_ao_hamilton(self, sofia, hamilton, meta):
+        class Modelo:
+            async def gerar_resposta(self, historico, tools=None, **kwargs):
+                return llm_client.LLMResposta(texto="De nada!")
+
+        with patch("app.routers.webhook.llm_client.get_llm_client", return_value=Modelo()):
+            await _mensagem_de(sofia, TACIA, "obrigada!", "wamid.t1")
         assert hamilton.detalhes == []
-        assert [t["text"]["body"] for t in _textos(meta)] == [lembretes_terapeutas.RESPOSTA_TERAPEUTA]
+        assert [t["text"]["body"] for t in _textos(meta)] == ["De nada!"]
 
     @pytest.mark.asyncio
     async def test_dry_run_nao_registra_o_texto_dos_balloes(self, sofia, hamilton, monkeypatch, caplog):

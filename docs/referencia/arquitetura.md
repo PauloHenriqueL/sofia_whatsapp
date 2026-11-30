@@ -318,6 +318,30 @@ ainda a tratava como lead.
   listados (`contato.em_modo_teste`, aceita com e sem o nono dígito) são
   atendidos como paciente. Em branco = desligado.
 
+### Pedido de férias dos terapeutas (`ferias.py`, tabela `pedido_ferias`) — 30/11/2026
+Pedido da Thainá: saber, na hora de encaminhar, quem vai se ausentar.
+- **Texto de terapeuta deixou de receber a resposta fixa.** Em
+  `webhook._responder_a_terapeuta`, depois dos botões (encaminhamento, lembrete) e do
+  motivo de recusa, texto agenda o turno (mesma janela de agrupamento do paciente) e
+  `_turno_agendado` chama `ferias.responder`, com `prompt/terapeuta.md` e só a ferramenta
+  `registrar_pedido_ferias` (`tools.TOOLS_TERAPEUTA`). Áudio e imagem continuam na
+  resposta fixa. Modo humano: a Sofia fica calada.
+- **O histórico vai só das últimas 12h e sem os lembretes** (`ferias.JANELA_HISTORICO`).
+  Os balões de agenda das últimas 12h entram (têm primeiro nome de paciente).
+- **O pedido mora na Sofia.** Liga ao `terapeuta_id` que o Hamilton devolve em
+  `/terapeutas/por-telefone/`. Conversa marcada à mão fica sem id e não aparece no
+  encaminhamento. Pedido pendente recente (24h) ou com período sobreposto é ATUALIZADO,
+  não duplicado. As datas são conferidas em código (`ferias.validar`).
+- **Aviso à equipe** pelo `alerta_thaina` de sempre (`escalation.alertar_equipe`).
+- **Parecer**: card "Férias para dar parecer" na tela Hoje, `POST /painel/ferias/{id}/parecer`.
+  Só registra; não escreve ao terapeuta (decisão da Thainá).
+- **Encaminhamento**: `preparar_candidatos(..., ferias=...)` põe as férias pendentes e
+  aprovadas que ainda não acabaram em cada candidato, e `carga` mostra "X de Y pacientes"
+  com `pacientes_ativos`/`pacientes_max`, que o Hamilton passou a mandar na lista de
+  candidatos. Hamilton antigo, sem esses campos: a linha não aparece.
+- O roteiro de terapeuta diz "coordenação clínica", não o nome: o teste de `test_saida`
+  barra nome da equipe em qualquer arquivo de `prompt/`.
+
 ### Ciclo de 27/11/2026: tom, nomes da equipe, botões e encaminhamento à mão
 Decisões do Victor, registradas em `docs/demandas/09-BACKLOG-ROTEIRO.md` (item 5).
 - **A Sofia não diz o nome de ninguém da equipe ao paciente.** A Thainá é "nossa

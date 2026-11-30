@@ -449,9 +449,16 @@ class TestTerapeutaResponde:
         assert hamilton.motivos == ["Estou sem horário à noite"]
         assert _textos_para(meta, TACIA) == [
             encaminhamento.TEXTO_TERAPEUTA_RECUSOU, encaminhamento.TEXTO_MOTIVO_OBRIGADO]
-        # Depois do motivo, volta a ser a resposta fixa de sempre.
-        await _texto(sofia, TACIA, "obrigada", "wamid.t3")
-        assert _textos_para(meta, TACIA)[-1] == lembretes_terapeutas.RESPOSTA_TERAPEUTA
+        # Depois do motivo, o texto volta ao roteiro de terapeuta (pedido de
+        # férias, desde 30/11/2026), que é o que responde a terapeuta.
+        class Modelo:
+            async def gerar_resposta(self, historico, tools=None, **kwargs):
+                return llm_client.LLMResposta(texto="De nada!")
+
+        with patch.object(llm_client, "get_llm_client", return_value=Modelo()):
+            await _texto(sofia, TACIA, "obrigada", "wamid.t3")
+        assert _textos_para(meta, TACIA)[-1] == "De nada!"
+        assert hamilton.motivos == ["Estou sem horário à noite"]
 
     @pytest.mark.asyncio
     async def test_horario_tomado_no_meio_do_caminho(self, sofia, hamilton, meta):

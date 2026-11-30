@@ -26,6 +26,13 @@
   </div>
   {% endif %}
 
+  {% if ferias_feito in ('ferias_aprovadas', 'ferias_recusadas') %}
+  <div class="aviso">
+    <i class="bi bi-check2-circle"></i>
+    Férias {{ 'aprovadas' if ferias_feito == 'ferias_aprovadas' else 'recusadas' }} no painel.
+    A Sofia não avisa o terapeuta: abra a conversa dele para dar a resposta.
+  </div>
+  {% endif %}
   {% if proposta_enviada %}
   <div class="aviso">
     <i class="bi bi-send-check"></i>
@@ -191,6 +198,51 @@
       <div class="empty" style="padding:20px">Ninguém esperando terapeuta agora.</div>
     </div>
     {% endif %}
+  </div>
+  {% endif %}
+
+  {# ── Férias pedidas pelos terapeutas à Sofia, esperando parecer
+     (services/ferias.py). Some quando não há nenhuma. ──────────────────── #}
+  {% if ferias_pendentes %}
+  <div class="card card--atencao" style="margin-bottom:16px">
+    <div class="card-topo">
+      <div>
+        <h2>
+          <i class="bi bi-airplane" style="color:var(--teal-500)"></i>
+          Férias para dar parecer
+          <span class="conta conta--atencao">{{ ferias_pendentes|length }}</span>
+        </h2>
+        <div class="nota">
+          Pedidos que os terapeutas fizeram à Sofia. Aprovar ou recusar aqui só registra o parecer
+          (é o que aparece na tela de encaminhamento); a resposta ao terapeuta você dá na conversa.
+        </div>
+      </div>
+    </div>
+    <div class="fila">
+      {% for f in ferias_pendentes %}
+      <div class="item">
+        <div class="quem">
+          <div class="nome">{{ f.nome }}</div>
+          <div class="meta">{{ f.periodo }} · {{ f.dias }} dia{{ 's' if f.dias != 1 }}</div>
+        </div>
+        <div class="oque">
+          <span class="chip {{ 'chip--ok' if f.supervisor else 'chip--atencao' }}">
+            {{ 'Conversou com o supervisor' if f.supervisor else 'Não conversou com o supervisor' }}
+          </span>
+          <span class="chip {{ 'chip--atencao' if f.pacientes else 'chip--ok' }}">
+            {{ 'Já avisou os pacientes' if f.pacientes else 'Ainda não avisou os pacientes' }}
+          </span>
+          {% if f.observacao %}<div class="muted" style="font-size:13px; margin-top:4px">“{{ f.observacao }}”</div>{% endif %}
+        </div>
+        <div class="quando">{{ f.quando|desde }}</div>
+        <a class="btn btn-ghost btn-sm" href="/painel/conversas/{{ f.conversa_id }}/?de=terapeutas">Abrir</a>
+        <form method="post" action="/painel/ferias/{{ f.id }}/parecer" class="acao-inline">
+          <button class="btn btn-primary btn-sm" type="submit" name="decisao" value="aprovar"><i class="bi bi-check2"></i> Aprovar</button>
+          <button class="btn btn-ghost btn-sm" type="submit" name="decisao" value="recusar"><i class="bi bi-x"></i> Recusar</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
   </div>
   {% endif %}
 

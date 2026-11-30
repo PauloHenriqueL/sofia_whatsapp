@@ -33,6 +33,7 @@ from app.services import (
     llm_client,
     revisao,
     serializacao,
+    tools,
 )
 
 AMANDA = "553196887526"  # terapeuta, sem o nono dígito, como o WhatsApp entrega
@@ -61,10 +62,12 @@ class ModeloRoteirizado:
     def __init__(self, *falas: str):
         self.falas = list(falas)
         self.chamadas = 0
+        self.ferramentas: list = []
 
     async def gerar_resposta(self, historico, tools=None, **kwargs):
         fala = self.falas[min(self.chamadas, len(self.falas) - 1)]
         self.chamadas += 1
+        self.ferramentas.append(tools)
         return llm_client.LLMResposta(texto=fala)
 
 
@@ -242,17 +245,19 @@ class TestTerapeutaNaoViraLead:
             contato_conferido_por="hamilton",
             dados_coletados={"nome_terapeuta": "Amanda Borges de Souza"},
         )
-        modelo = ModeloRoteirizado("Você quer que eu te ajude a corrigir o resumo?")
+        modelo = ModeloRoteirizado(
+            "Por aqui eu só recebo pedido de férias. Para o resto, fale com o Alan ou o Victor."
+        )
         convo = Conversation(bot=no_whatsapp(sofia, AMANDA))
 
         with patch("app.routers.webhook.llm_client.get_llm_client", return_value=modelo):
             await convo.say_async("Não tem paciente sem registro de pagamento")
             await convo.say_async("De onde vem essa informação?")
 
-        assert modelo.chamadas == 0, convo.transcript()
-        expect.contains(convo.turns[0].bot, "só envia lembretes")
-        # Resposta fixa no máximo uma vez por hora: a segunda fica sem resposta.
-        assert convo.turns[1].bot == "", convo.transcript()
+        # Desde 30/11/2026 o texto de terapeuta vai ao roteiro de terapeuta
+        # (pedido de férias), com a ferramenta dele e nenhuma de paciente.
+        assert modelo.ferramentas == [tools.TOOLS_TERAPEUTA] * 2, convo.transcript()
+        expect.contains(convo.turns[0].bot, "pedido de férias")
         for turno in convo.turns:
             expect.not_contains(turno.bot, "registrad")
 

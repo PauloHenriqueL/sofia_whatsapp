@@ -12,6 +12,7 @@ REGISTRAR_RESPOSTA_PESQUISA = "registrar_resposta_pesquisa"
 REGISTRAR_FORMA_PAGAMENTO = "registrar_forma_pagamento"
 RESPONDER_PROPOSTA = "responder_proposta"
 REGISTRAR_MOTIVO_RECUSA = "registrar_motivo_recusa"
+REGISTRAR_PEDIDO_FERIAS = "registrar_pedido_ferias"
 
 # Campos que a tool da pesquisa aceita gravar, e o tipo de cada um. É allowlist:
 # nome fora daqui é descartado, porque o modelo escolhe o `campo` e um typo dele
@@ -490,3 +491,57 @@ TOOL_REGISTRAR_MOTIVO_RECUSA = {
         },
     },
 }
+
+
+# Ferramenta da conversa com TERAPEUTA (30/11/2026, ver services/ferias.py). Lista
+# própria e curta de propósito: terapeuta não é lead, e nenhuma ferramenta de
+# paciente (cadastro, desconto, escalada) pode aparecer para o modelo aqui.
+TOOLS_TERAPEUTA = [
+    {
+        "type": "function",
+        "function": {
+            "name": REGISTRAR_PEDIDO_FERIAS,
+            "description": (
+                "Registrar o pedido de férias deste terapeuta para a coordenação dar o "
+                "parecer. Chame só com as três respostas: o período, se ele conversou com "
+                "o supervisor e se conversou com os pacientes. Se ele já tem um pedido "
+                "esperando parecer, chamar de novo ATUALIZA esse pedido (use para mudar "
+                "as datas). NUNCA diga que registrou sem chamar esta ferramenta."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "data_inicio": {
+                        "type": "string",
+                        "description": "Primeiro dia de férias, AAAA-MM-DD.",
+                    },
+                    "data_fim": {
+                        "type": "string",
+                        "description": "Último dia de férias (não o dia da volta), AAAA-MM-DD.",
+                    },
+                    "conversou_supervisor": {
+                        "type": "boolean",
+                        "description": "Se ele já conversou com o supervisor sobre as férias.",
+                    },
+                    "conversou_pacientes": {
+                        "type": "boolean",
+                        "description": "Se ele já avisou os pacientes sobre as férias.",
+                    },
+                    "observacao": {
+                        "type": "string",
+                        "description": (
+                            "Opcional. O que ele contou que ajuda a coordenação a decidir, "
+                            "nas palavras dele. Vazio se não contou nada."
+                        ),
+                    },
+                },
+                "required": [
+                    "data_inicio",
+                    "data_fim",
+                    "conversou_supervisor",
+                    "conversou_pacientes",
+                ],
+            },
+        },
+    },
+]
