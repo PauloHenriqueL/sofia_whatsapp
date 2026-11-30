@@ -8,6 +8,7 @@ import logging
 import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +25,19 @@ ESCALADA_FALLBACK = (
     "Vou chamar a nossa coordenadora clínica pra continuar daqui contigo. "
     "Ela te responde em pouco tempo."
 )
+
+# Quando a equipe costuma responder. Fora disso, "em pouco tempo" é promessa
+# falsa: no teste de 29/11/2026 a Sofia disse isso num domingo às 22h.
+HORA_ABRE, HORA_FECHA = 8, 18
+
+
+def quando_responde(agora: datetime | None = None) -> str:
+    """O prazo honesto para dizer a quem acabou de ser passado para a equipe."""
+    local = (agora or datetime.now(timezone.utc)).astimezone(ZoneInfo("America/Sao_Paulo"))
+    if local.weekday() < 5 and HORA_ABRE <= local.hour < HORA_FECHA:
+        return "em pouco tempo"
+    return "assim que a equipe voltar ao atendimento, no próximo dia útil pela manhã"
+
 
 # Resposta a quem escreve DEPOIS de a conversa já ter sido escalada. Sai uma vez
 # por escalada (ver `webhook._avisar_escalada_uma_vez`): antes disso a Sofia

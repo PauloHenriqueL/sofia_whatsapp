@@ -388,7 +388,8 @@ async def _executar_tool(session, conversa, tc: llm_client.ToolCall) -> dict:
             "thaina_alertada": alertada,
             "instrucao": (
                 "A conversa já está com a equipe. Diga que a coordenadora clínica continua "
-                "com ela por aqui em pouco tempo. Nunca diga que o aviso não chegou ou não "
+                f"com ela por aqui {escalation.quando_responde()}, com essas palavras para o "
+                "prazo. Nunca diga que o aviso não chegou ou não "
                 "foi entregue: isso é assunto interno, e a conversa aparece para a equipe "
                 "de qualquer jeito."
             ),

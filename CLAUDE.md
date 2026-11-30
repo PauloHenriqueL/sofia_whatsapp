@@ -25,7 +25,7 @@ falta é **merjar, migrar e ligar** — nenhuma delas exige código novo na Sofi
 2. **`ContratoPaciente` não está em tela nenhuma** — nem no admin, nem na página do
    paciente. A API funciona ponta a ponta; a interface não existe.
 
-### Mudanças de 29/11/2026 (testadas, AINDA SEM DEPLOY)
+### Mudanças de 29/11/2026 (em produção desde 29/11)
 
 - **Textos só nos arquivos de `prompt/`.** A tela `/painel/prompts` saiu. Antes de
   subir, rodar `scripts/textos_salvos_no_painel.py` contra a produção: se houver texto
@@ -51,6 +51,16 @@ falta é **merjar, migrar e ligar** — nenhuma delas exige código novo na Sofi
   laboratório compara os dois roteiros com `rodar.py --pasta personas-reais --roteiro
   catalogo`. As personas de `laboratorio/personas-reais/` vieram das conversas de
   produção de 15 a 29/11 e podem parar de responder, como as pessoas reais.
+
+- **Anotação antes do cadastro (`anotacao.py`, no cron de 30 min).** Quando a pessoa fica
+  10 minutos sem escrever e disse algo novo, a conversa é relida e o que ela contou (nome,
+  nascimento, horários, preferência, origem) vai para "Dados coletados", mesmo pela metade.
+  Não cadastra e não entra na fila Hoje; a ficha pronta de 24h continua no
+  `cadastro_abandonado`. Grava com `UPDATE` explícito para não mexer em `atualizada_em`.
+- **Prazo ao passar a conversa depende da hora** (`escalation.quando_responde`): "em pouco
+  tempo" só de segunda a sexta, das 8h às 18h. O horário é suposição minha, em
+  `HORA_ABRE`/`HORA_FECHA`.
+- **"ONG" virou "associação sem fins lucrativos"** no roteiro de produção.
 
 > ⚠️ **Aviso de leitura.** As seções de status deste arquivo já ficaram velhas duas
 > vezes (diziam "Demanda D não iniciada" com o Stripe inteiro implementado, e

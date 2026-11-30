@@ -144,6 +144,9 @@
   {% if not conversa.eh_terapeuta %}
   <div class="card datas-card" style="margin:14px 0; padding:16px 18px">
     <h2 style="font-size:16px; margin:0 0 10px">Dados coletados</h2>
+    {% if d.get('anotado_em') and not conversa.paciente_hamilton_id %}
+    <p class="muted" style="font-size:12.5px; margin:-4px 0 10px">Anotado pela Sofia relendo a conversa. A pessoa ainda não confirmou, e nada foi para o Hamilton.</p>
+    {% endif %}
     <dl class="datas">
       {% for chave, rotulo in campos %}
       <div class="data-row">

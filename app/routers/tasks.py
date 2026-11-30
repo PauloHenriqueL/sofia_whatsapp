@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.dependencies import get_db
 from app.services import (
+    anotacao,
     cadastro_abandonado,
     cobranca,
     encaminhamento,
@@ -136,6 +137,9 @@ async def disparar_lembretes_terapeutas(request: Request, db: AsyncSession = Dep
     # Mensagens que a equipe (ou a Sofia) programou para uma data. Aqui pelo
     # mesmo motivo: é o cron de 30 em 30 minutos que existe de verdade.
     resultado["programadas"] = await programadas.rodar(db)
+    # O que a pessoa já contou vai para o card "Dados coletados" quando a
+    # conversa esfria, sem esperar o cadastro (ver services/anotacao.py).
+    resultado["anotacoes"] = await anotacao.rodar(db)
     # A IA está de pé? Sem crédito, o alerta "SOFIA SEM IA" sai daqui em até
     # meia hora, sem esperar um paciente escrever e cair na falha. Só em
     # produção: fora dela é uma chamada paga à OpenAI a cada teste do cron.
