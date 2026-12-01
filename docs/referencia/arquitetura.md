@@ -519,6 +519,8 @@ Herda o trabalho que a Juliana fazia à mão. Exige ler `pesquisa.py` + `signals
   foi desligado pelo terapeuta não pode ouvir "por que *você* decidiu interromper?".
 - **Prazos**: lembrete único em 20h, encerra em 44h. Colado na janela de 24h da Meta (passada
   ela, só template). Recusa e silêncio caem os dois em `nao_respondeu`.
+- **Janela fechada: convite, depois a pesquisa** (01/12/2026). Fora da janela de 24h, `iniciar` manda o template de início de contato, marca `sofia_enviada_em` no Hamilton e guarda o pk em `dados_coletados["pesquisa_convite"]` (vale 44h). A resposta passa pelo portão do modo humano e `webhook._responder_turno` chama `pesquisa.comecar_pela_resposta`. A pesquisa vem antes da cobrança: com o convite de uma na rua, a outra espera.
+- **Quem chama a rodada é o `/tasks/lembretes-terapeutas`** (01/12/2026), antes da cobrança, com prazo e com `abrir_entradas=False`: a rede da linha de base (`_abrir_entradas`) segue sem rodar. O que sai é governado pelas travas do Hamilton (`SOFIA_PESQUISAS_*`), inclusive a data de corte `SOFIA_PESQUISAS_A_PARTIR_DE`.
 - **Quem nunca falou com a Sofia não recebe pesquisa** — sem conversa aberta e fora da janela
   de 24h, não há como abordar. São pulados em silêncio. **Em aberto** (ver `docs/historico/01-EM-ANDAMENTO.md`).
 

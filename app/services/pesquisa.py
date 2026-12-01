@@ -40,6 +40,22 @@ de cada pesquisa, `_alertar_se_precisar` manda **um** aviso consolidado à Thain
 e põe a conversa numa fila no painel. Os limiares são editáveis em
 `/painel/config`. O ORS nunca alerta (ver `motivos_de_alerta`).
 
+## Janela fechada: convite, depois a pesquisa (Thainá, 01/12/2026)
+
+A pesquisa da 1ª sessão é lançada dias depois da última mensagem do paciente, e
+fora da janela de 24h texto livre não chega. Fechada, `iniciar` manda o template
+de início de contato (o mesmo da cobrança e das programadas), marca no Hamilton
+que abordou e guarda o `pk` em `dados_coletados[CHAVE_CONVITE]`. Quando a pessoa
+responde, o webhook chama `comecar_pela_resposta`, que busca a avaliação e
+começa a pesquisa naquele turno. Convite sem resposta em 44h perde a validade.
+A pesquisa vem antes da cobrança: quem tem convite de uma não recebe o da outra.
+
+Quem chama a rodada é o cron dos lembretes dos terapeutas
+(`/tasks/lembretes-terapeutas`), com prazo e **sem** a rede da linha de base
+(`_abrir_entradas`): até 01/12/2026 o `/tasks/pesquisas` nunca tinha sido
+agendado, e ligar a rede junto mandaria pesquisa de entrada para cadastros dos
+últimos dias sem ninguém ter decidido isso.
+
 ## Prazos
 
 Lembrete único em 20h de silêncio, encerramento em 44h. Os dois ficam colados na
@@ -50,6 +66,7 @@ precisa de mensagem.
 
 import json
 import logging
+import time
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
@@ -113,6 +130,15 @@ LEMBRETE_TEXTO = (
 )
 
 
+# Convite com a janela fechada: {"pk": <avaliação>, "em": <ISO>} em
+# `dados_coletados`. Vale até o encerramento por silêncio da própria pesquisa.
+CHAVE_CONVITE = "pesquisa_convite"
+VALIDADE_CONVITE = timedelta(hours=HORAS_ENCERRAMENTO)
+
+# Por rodada do cron, no máximo uma pesquisa que chama o modelo (ver cobranca).
+ABORDAGENS_COM_IA_POR_RODADA = 1
+
+
 class PesquisaError(Exception):
     """Falha ao conduzir ou registrar a pesquisa."""
 
@@ -130,6 +156,31 @@ def _aware(valor: datetime | None) -> datetime | None:
 
 def em_pesquisa(conversa: Conversa) -> bool:
     return conversa.pesquisa_avaliacao_id is not None
+
+
+def _convite(conversa: Conversa) -> dict | None:
+    convite = (conversa.dados_coletados or {}).get(CHAVE_CONVITE)
+    return convite if isinstance(convite, dict) and convite.get("pk") else None
+
+
+def convite_pendente(conversa: Conversa, agora: datetime | None = None) -> bool:
+    """A Sofia mandou o convite da pesquisa (janela fechada) e espera a resposta."""
+    convite = _convite(conversa)
+    if convite is None or em_pesquisa(conversa):
+        return False
+    try:
+        enviado = datetime.fromisoformat(str(convite.get("em")))
+    except ValueError:
+        return False
+    if enviado.tzinfo is None:
+        enviado = enviado.replace(tzinfo=timezone.utc)
+    return (agora or _agora()) - enviado < VALIDADE_CONVITE
+
+
+def _tirar_convite(conversa: Conversa) -> None:
+    dados = dict(conversa.dados_coletados or {})
+    if dados.pop(CHAVE_CONVITE, None) is not None:
+        conversa.dados_coletados = dados
 
 
 # --------------------------------------------------------------------------- #
@@ -304,9 +355,17 @@ def montar_prompt(avaliacao: dict, conversa=None) -> str:
 
 
 async def iniciar(
-    db: AsyncSession, conversa: Conversa, avaliacao: dict, agora: datetime | None = None
+    db: AsyncSession,
+    conversa: Conversa,
+    avaliacao: dict,
+    agora: datetime | None = None,
+    historico: list[dict] | None = None,
 ) -> bool:
     """Manda o convite da pesquisa e coloca a conversa em modo pesquisa.
+
+    Com a janela de 24h fechada, manda o template de início de contato
+    (`_convidar`) e para aí: a pesquisa começa quando a pessoa responder
+    (`comecar_pela_resposta`, que passa o `historico`).
 
     Só marca a conversa se o convite realmente saiu: falha de envio deixa a
     avaliação pendente e ela volta na próxima rodada.
@@ -316,8 +375,17 @@ async def iniciar(
     if not pk:
         return False
 
+    if historico is None:
+        from app.services import inicio_contato
+
+        aberta = inicio_contato.janela_aberta(await inicio_contato.janela_ate(db, conversa), agora)
+        if not aberta:
+            return await _convidar(db, conversa, pk, agora)
+
     try:
-        resposta = await _turno(conversa, avaliacao, historico=[], abertura=True, db=db)
+        resposta = await _turno(
+            conversa, avaliacao, historico=list(historico or []), abertura=True, db=db
+        )
     except llm_client.LLMError as exc:
         logger.error("Não consegui gerar o convite da pesquisa %s: %s", pk, exc)
         return False
@@ -327,6 +395,7 @@ async def iniciar(
 
     conversa.pesquisa_avaliacao_id = pk
     conversa.pesquisa_iniciada_em = agora
+    _tirar_convite(conversa)
     await db.flush()
 
     # Marca no Hamilton que já abordamos: 'pendente' quer dizer "sem resposta",
@@ -339,6 +408,79 @@ async def iniciar(
         logger.error("Pesquisa %s enviada mas não marcada no Hamilton: %s", pk, exc)
     await db.commit()
     return True
+
+
+async def _convidar(db: AsyncSession, conversa: Conversa, pk: int, agora: datetime) -> bool:
+    """Janela fechada: manda o convite aprovado e guarda a avaliação para a
+    resposta. Marca no Hamilton que abordou, senão a fila a devolveria a cada
+    rodada. Falha no envio deixa tudo como estava (volta na próxima rodada)."""
+    from app.services import inicio_contato
+
+    template = inicio_contato.template_configurado()
+    if not template:
+        logger.error("Convite da pesquisa %s não saiu: template não configurado", pk)
+        return False
+    nome = inicio_contato._primeiro_nome(conversa)
+    try:
+        resposta = await whatsapp_client.enviar_template(conversa.numero_whatsapp, template, [nome])
+    except whatsapp_client.WhatsAppError as exc:
+        logger.error("Convite da pesquisa %s não saiu: %s", pk, exc)
+        return False
+    await conversation.registrar_mensagem_enviada(
+        db,
+        conversa,
+        inicio_contato.texto_do_convite(nome),
+        origem="bot",
+        tipo="template",
+        whatsapp_message_id=whatsapp_client.id_da_resposta(resposta),
+    )
+    dados = dict(conversa.dados_coletados or {})
+    dados[CHAVE_CONVITE] = {"pk": pk, "em": agora.isoformat()}
+    conversa.dados_coletados = dados
+    await db.commit()
+    try:
+        await hamilton_client.get_hamilton_client().atualizar_avaliacao(
+            pk, {"sofia_enviada_em": agora.isoformat()}
+        )
+    except hamilton_client.HamiltonError as exc:
+        logger.error("Convite da pesquisa %s enviado mas não marcado no Hamilton: %s", pk, exc)
+    logger.info("Pesquisa %s: janela fechada, convite enviado (conversa %s)", pk, conversa.id)
+    return True
+
+
+async def comecar_pela_resposta(db: AsyncSession, conversa: Conversa) -> bool:
+    """A pessoa respondeu ao convite: a pesquisa começa neste turno.
+
+    Devolve se começou. Avaliação que não existe mais, ou que já foi
+    respondida, tira o convite e deixa o turno seguir o caminho normal. Erro
+    inesperado também devolve False (a pessoa precisa de resposta).
+    """
+    convite = _convite(conversa)
+    if convite is None or not convite_pendente(conversa):
+        if convite is not None:
+            _tirar_convite(conversa)
+            await db.commit()
+        return False
+    try:
+        avaliacao = await hamilton_client.get_hamilton_client().obter_avaliacao(convite["pk"])
+        if not avaliacao or (avaliacao.get("status") or "pendente") != "pendente":
+            _tirar_convite(conversa)
+            await db.commit()
+            return False
+        historico = await conversation.carregar_historico(db, conversa)
+        return await iniciar(db, conversa, avaliacao, historico=historico)
+    except Exception:  # noqa: BLE001 — a mensagem da pessoa precisa de resposta
+        logger.exception("Pesquisa da conversa %s não começou na resposta ao convite", conversa.id)
+        await db.rollback()
+        await db.refresh(conversa)
+        return False
+
+
+async def desistir_do_convite(db: AsyncSession, conversa: Conversa) -> None:
+    """Crise na resposta ao convite: a pesquisa não começa (a conversa vai para
+    a escalada de sempre)."""
+    _tirar_convite(conversa)
+    await db.commit()
 
 
 # Sinal de que a conversa é de neuroavaliação, e não de terapia. A linha de base
@@ -810,11 +952,21 @@ def _normalizar_extracao(bruto: str | None, avaliacao: dict) -> dict:
 # --------------------------------------------------------------------------- #
 
 
-async def rodar_pesquisas(db: AsyncSession, agora: datetime | None = None) -> dict:
+async def rodar_pesquisas(
+    db: AsyncSession,
+    agora: datetime | None = None,
+    prazo: float | None = None,
+    prazo_ia: float | None = None,
+    abrir_entradas: bool = True,
+) -> dict:
     """Uma rodada: envia convites novos, manda lembretes e encerra por prazo.
 
     Devolve um resumo (enviadas/lembretes/encerradas) pra quem chamou logar.
     Falha do Hamilton não derruba nada: a fila continua lá na próxima rodada.
+
+    `prazo`/`prazo_ia` (instantes de `time.monotonic()`) e `abrir_entradas` são
+    do cron dos lembretes (ver o topo do módulo): passado o prazo, ninguém mais
+    é abordado nesta rodada; passado o `prazo_ia`, nada que chame o modelo.
     """
     agora = agora or _agora()
     resumo = {
@@ -834,7 +986,8 @@ async def rodar_pesquisas(db: AsyncSession, agora: datetime | None = None) -> di
     # (`iniciar_entrada`), e isto aqui pega quem escapou dela — cadastro feito
     # pelo painel, ou convite que não conseguiu sair na hora. Diferente do resto
     # da rodada, não passa pela fila de pendentes do Hamilton.
-    resumo["entradas_criadas"] = await _abrir_entradas(db, agora)
+    if abrir_entradas:
+        resumo["entradas_criadas"] = await _abrir_entradas(db, agora)
 
     try:
         pendentes = await hamilton_client.get_hamilton_client().avaliacoes_pendentes()
@@ -846,9 +999,12 @@ async def rodar_pesquisas(db: AsyncSession, agora: datetime | None = None) -> di
 
     # Import tardio: `cobranca` importa este módulo no topo, então importar de lá
     # fecharia o ciclo. Mesmo motivo do import dentro de `finalizar`.
-    from app.services import cobranca
+    from app.services import cobranca, inicio_contato
 
+    com_ia = 0
     for avaliacao in pendentes:
+        if prazo is not None and time.monotonic() >= prazo:
+            break
         conversa = await _conversa_do_paciente(db, avaliacao)
         if conversa is None:
             # Paciente que não veio pela Sofia não tem conversa aberta, e fora da
@@ -878,10 +1034,19 @@ async def rodar_pesquisas(db: AsyncSession, agora: datetime | None = None) -> di
                 conversa.id,
             )
             continue
+        if convite_pendente(conversa, agora) or cobranca.convite_pendente(conversa):
+            continue  # um convite por vez: espera a resposta ao que já saiu
+        if inicio_contato.janela_aberta(await inicio_contato.janela_ate(db, conversa), agora):
+            # Vai chamar o modelo: uma por rodada, e só no começo dela.
+            if com_ia >= ABORDAGENS_COM_IA_POR_RODADA or (
+                prazo_ia is not None and time.monotonic() >= prazo_ia
+            ):
+                continue
+            com_ia += 1
         if await iniciar(db, conversa, avaliacao, agora):
             resumo["enviadas"] += 1
 
-    resumo.update(await _acompanhar_em_curso(db, agora))
+    resumo.update(await _acompanhar_em_curso(db, agora, prazo))
     logger.info(
         "Pesquisas: %s entradas abertas, %s entradas obsoletas encerradas, "
         "%s enviadas, %s lembretes, %s encerradas",
@@ -1124,8 +1289,13 @@ async def _abrir_entradas(db: AsyncSession, agora: datetime) -> int:
     return abertas
 
 
-async def _acompanhar_em_curso(db: AsyncSession, agora: datetime) -> dict:
-    """Lembra quem está em silêncio há 20h e encerra quem passou de 44h."""
+async def _acompanhar_em_curso(
+    db: AsyncSession, agora: datetime, prazo: float | None = None
+) -> dict:
+    """Lembra quem está em silêncio há 20h e encerra quem passou de 44h.
+
+    O encerramento chama o modelo (extração): passado o `prazo`, o resto fica
+    para a próxima rodada."""
     resumo = {"lembretes": 0, "encerradas": 0}
     conversas = (
         (await db.execute(select(Conversa).where(Conversa.pesquisa_avaliacao_id.isnot(None))))
@@ -1133,6 +1303,8 @@ async def _acompanhar_em_curso(db: AsyncSession, agora: datetime) -> dict:
         .all()
     )
     for conversa in conversas:
+        if prazo is not None and time.monotonic() >= prazo:
+            break
         silencio = agora - (_aware(conversa.pesquisa_iniciada_em) or agora)
         if silencio >= timedelta(hours=HORAS_ENCERRAMENTO):
             try:
@@ -1225,6 +1397,14 @@ async def _turno(
                     "[Aviso do sistema: comece a pesquisa agora. Você já conhece esta "
                     "pessoa e já falou com ela antes — NÃO se reapresente. Peça "
                     "consentimento antes de começar as perguntas.]"
+                    + (
+                        " [A janela do WhatsApp estava fechada: a pessoa recebeu só um "
+                        "convite curto da equipe da Allos e acabou de responder. Responda "
+                        "ao que ela disse, em poucas palavras, e então convide para a "
+                        "pesquisa.]"
+                        if historico
+                        else ""
+                    )
                 ),
             }
         )

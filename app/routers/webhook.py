@@ -834,6 +834,7 @@ async def ingerir_mensagem(mensagem: dict[str, Any]) -> None:
                 pesquisa.em_pesquisa(conversa)
                 or cobranca.em_cobranca(conversa)
                 or cobranca.convite_pendente(conversa)
+                or pesquisa.convite_pendente(conversa)
             ):
                 await _avisar_escalada_uma_vez(session, conversa, numero)
                 return
@@ -1048,6 +1049,7 @@ async def _turno_agendado(numero: str) -> None:
                 pesquisa.em_pesquisa(conversa)
                 or cobranca.em_cobranca(conversa)
                 or cobranca.convite_pendente(conversa)
+                or pesquisa.convite_pendente(conversa)
             ):
                 return
             await _responder_turno(session, conversa, numero)
@@ -1076,6 +1078,16 @@ async def _responder_turno(session, conversa, numero: str, crise: bool = False) 
     # cobrança automática desiste e a conversa segue para a escalada de sempre.
     # Se não der para cobrar e a conversa for da equipe (modo humano), ela só
     # passou pelo portão por causa do convite: volta ao aviso de sempre.
+    # Mesmo caminho para o convite da pesquisa, que vem antes da cobrança.
+    if pesquisa.convite_pendente(conversa):
+        if crise:
+            await pesquisa.desistir_do_convite(session, conversa)
+        elif await pesquisa.comecar_pela_resposta(session, conversa):
+            return
+        if conversa.modo == "humano" and not cobranca.convite_pendente(conversa):
+            await _avisar_escalada_uma_vez(session, conversa, numero)
+            return
+
     if cobranca.convite_pendente(conversa):
         if crise:
             await cobranca.desistir_do_convite(session, conversa, "escalada")

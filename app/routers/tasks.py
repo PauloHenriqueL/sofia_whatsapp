@@ -38,6 +38,8 @@ router = APIRouter(prefix="/tasks", tags=["tasks"])
 # primeiro, a cobrança não aborda mais ninguém nesta rodada; depois do segundo,
 # não começa cobrança que chame o modelo (o convite, rápido, ainda sai). A
 # anotação vem depois, com o próprio teto de 10s.
+PRAZO_PESQUISAS_SEGUNDOS = 9
+PRAZO_PESQUISA_COM_IA_SEGUNDOS = 4
 PRAZO_COBRANCAS_SEGUNDOS = 12
 PRAZO_COBRANCA_COM_IA_SEGUNDOS = 6
 
@@ -150,6 +152,20 @@ async def disparar_lembretes_terapeutas(request: Request, db: AsyncSession = Dep
     # Mensagens que a equipe (ou a Sofia) programou para uma data. Aqui pelo
     # mesmo motivo: é o cron de 30 em 30 minutos que existe de verdade.
     resultado["programadas"] = await programadas.rodar(db)
+    # Pesquisas (01/12/2026), pelo mesmo motivo, e ANTES da cobrança: a pesquisa
+    # da 1ª sessão vem primeiro e encadeia a cobrança quando termina. Sem a rede
+    # da linha de base (`abrir_entradas=False`, ver o topo de services/pesquisa.py).
+    try:
+        resultado["pesquisas"] = await pesquisa.rodar_pesquisas(
+            db,
+            prazo=inicio + PRAZO_PESQUISAS_SEGUNDOS,
+            prazo_ia=inicio + PRAZO_PESQUISA_COM_IA_SEGUNDOS,
+            abrir_entradas=False,
+        )
+    except Exception:  # noqa: BLE001 — os lembretes dos terapeutas vêm antes
+        logger.exception("Rodada de pesquisas falhou; o resto do cron segue")
+        await db.rollback()
+        resultado["pesquisas"] = {"erro": "falhou"}
     # Cobrança da mensalidade, pelo mesmo motivo (30/11/2026): o
     # `/tasks/cobrancas` nunca foi agendado no painel externo e a cobrança nunca
     # rodou. Com prazo, porque este pedido carrega os lembretes dos terapeutas e

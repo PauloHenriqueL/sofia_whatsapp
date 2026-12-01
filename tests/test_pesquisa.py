@@ -21,7 +21,7 @@ import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.database import Base
-from app.models import Conversa, Escalada
+from app.models import Conversa, Escalada, Mensagem
 from app.services import (
     acompanhamento,
     cobranca,
@@ -69,12 +69,19 @@ async def session():
     await engine.dispose()
 
 
-async def _conversa(session, **kwargs):
+async def _conversa(session, janela: bool = True, **kwargs):
+    """`janela=True`: a pessoa escreveu agora, e a pesquisa sai como fala da
+    Sofia. Sem janela, sai o convite (ver TestConviteForaDaJanela)."""
     dados = {"numero_whatsapp": "5531999998888", "paciente_hamilton_id": 500}
     dados.update(kwargs)
     conversa = Conversa(**dados)
     session.add(conversa)
     await session.flush()
+    if janela:
+        session.add(
+            Mensagem(conversa_id=conversa.id, direcao="recebida", origem="paciente", texto="Oi")
+        )
+        await session.flush()
     return conversa
 
 
@@ -1615,3 +1622,102 @@ class TestFilaDeAlertasNoPainel:
         await session.commit()
         fila = await acompanhamento.listar_alertas_pesquisa(session)
         assert fila[0]["nome"] == "5531999998888"
+
+
+class TestConviteForaDaJanela:
+    """Thainá, 01/12/2026: a pesquisa da 1ª sessão é lançada dias depois da
+    última mensagem, e fora da janela de 24h texto livre não chega. A Sofia
+    manda o convite aprovado e começa a pesquisa quando a pessoa responder. A
+    pesquisa vem antes da cobrança."""
+
+    def _template(self):
+        from app.services import whatsapp_client
+
+        return patch.object(
+            whatsapp_client,
+            "enviar_template",
+            AsyncMock(return_value={"messages": [{"id": "wamid.convite"}]}),
+        )
+
+    @pytest.mark.asyncio
+    async def test_janela_fechada_manda_o_convite_e_marca_no_hamilton(self, session, monkeypatch):
+        monkeypatch.setitem(config_negocio._cache, "template_inicio_contato", "inicio_contato_allos")
+        conversa = await _conversa(session, janela=False, dados_coletados={"nome_completo": "Maria Silva"})
+        cliente = AsyncMock()
+        with self._template() as envio, patch.object(pesquisa, "_turno", AsyncMock()) as turno, patch.object(
+            hamilton_client, "get_hamilton_client", return_value=cliente
+        ):
+            assert await pesquisa.iniciar(session, conversa, PRIMEIRA_SESSAO, AGORA) is True
+        envio.assert_awaited_once_with("5531999998888", "inicio_contato_allos", ["Maria"])
+        turno.assert_not_awaited()
+        assert pesquisa.em_pesquisa(conversa) is False
+        assert pesquisa.convite_pendente(conversa, AGORA) is True
+        # Marcada como abordada: a fila do Hamilton não a devolve na próxima rodada.
+        assert "sofia_enviada_em" in cliente.atualizar_avaliacao.await_args.args[1]
+
+    @pytest.mark.asyncio
+    async def test_convite_perde_a_validade_em_44h(self, session):
+        conversa = await _conversa(
+            session,
+            janela=False,
+            dados_coletados={pesquisa.CHAVE_CONVITE: {"pk": 10, "em": AGORA.isoformat()}},
+        )
+        assert pesquisa.convite_pendente(conversa, AGORA + timedelta(hours=43)) is True
+        assert pesquisa.convite_pendente(conversa, AGORA + timedelta(hours=45)) is False
+
+    @pytest.mark.asyncio
+    async def test_resposta_ao_convite_comeca_a_pesquisa(self, session):
+        agora = datetime.now(timezone.utc)
+        conversa = await _conversa(
+            session, dados_coletados={pesquisa.CHAVE_CONVITE: {"pk": 10, "em": agora.isoformat()}}
+        )
+        cliente = AsyncMock()
+        cliente.obter_avaliacao.return_value = {**PRIMEIRA_SESSAO, "status": "pendente"}
+        with patch.object(hamilton_client, "get_hamilton_client", return_value=cliente), patch.object(
+            pesquisa, "_turno", AsyncMock(return_value="Oi, Maria! Como foi a primeira sessão?")
+        ) as turno, patch.object(pesquisa, "_enviar", AsyncMock(return_value=True)):
+            assert await pesquisa.comecar_pela_resposta(session, conversa) is True
+        assert conversa.pesquisa_avaliacao_id == 10
+        assert pesquisa.convite_pendente(conversa) is False
+        assert any(m.get("content") == "Oi" for m in turno.await_args.kwargs["historico"])
+
+    @pytest.mark.asyncio
+    async def test_avaliacao_ja_respondida_nao_comeca(self, session):
+        agora = datetime.now(timezone.utc)
+        conversa = await _conversa(
+            session, dados_coletados={pesquisa.CHAVE_CONVITE: {"pk": 10, "em": agora.isoformat()}}
+        )
+        cliente = AsyncMock()
+        cliente.obter_avaliacao.return_value = {**PRIMEIRA_SESSAO, "status": "avaliado"}
+        with patch.object(hamilton_client, "get_hamilton_client", return_value=cliente):
+            assert await pesquisa.comecar_pela_resposta(session, conversa) is False
+        assert pesquisa.convite_pendente(conversa) is False
+
+    @pytest.mark.asyncio
+    async def test_cobranca_espera_o_convite_da_pesquisa(self, session):
+        """Uma coisa por vez: com o convite da pesquisa na rua, a cobrança não
+        manda o dela (a pesquisa encadeia a cobrança quando termina)."""
+        agora = datetime.now(timezone.utc)
+        await _conversa(
+            session, dados_coletados={pesquisa.CHAVE_CONVITE: {"pk": 10, "em": agora.isoformat()}}
+        )
+        await session.commit()
+        config_negocio._cache["cobranca_ativa"] = True
+        try:
+            with patch.object(cobranca, "iniciar", AsyncMock(return_value=True)) as iniciar:
+                await cobranca.rodar_cobrancas(session, datetime(2026, 8, 6, 15, 0, tzinfo=timezone.utc))
+        finally:
+            config_negocio._cache["cobranca_ativa"] = False
+        iniciar.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_pesquisa_espera_o_convite_da_cobranca(self, session):
+        await _conversa(session, janela=False, cobranca_status=cobranca.CONVITE)
+        await session.commit()
+        cliente = AsyncMock()
+        cliente.avaliacoes_pendentes.return_value = [PRIMEIRA_SESSAO]
+        with patch.object(hamilton_client, "get_hamilton_client", return_value=cliente), patch.object(
+            pesquisa, "iniciar", AsyncMock(return_value=True)
+        ) as iniciar:
+            await pesquisa.rodar_pesquisas(session, AGORA, abrir_entradas=False)
+        iniciar.assert_not_awaited()
