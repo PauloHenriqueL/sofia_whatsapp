@@ -130,6 +130,10 @@
       <div class="enc-dica enc-alt-dica" id="enc-alt-dica" hidden>Toque no horário da 2ª opção, na lista acima.</div>
       <div class="enc-dica">O horário fica reservado e a Sofia pergunta ao paciente se serve. Com duas opções, as duas ficam reservadas e ele escolhe uma. O vínculo no Hamilton só é gravado quando o terapeuta aceitar.</div>
     </div>
+    <label class="enc-dica" id="enc-so-terapeuta-rotulo" style="display:flex; gap:8px; align-items:flex-start; cursor:pointer">
+      <input type="checkbox" name="so_terapeuta" value="1" id="enc-so-terapeuta">
+      O paciente já combinou este horário com a equipe: mandar só para o terapeuta
+    </label>
     <div class="enc-datas">
       <label class="enc-data"><span id="enc-data-rotulo">1ª sessão</span>
         <input class="input" type="date" name="dat_primeira_sessao" required>
@@ -140,7 +144,7 @@
     </div>
     <div class="enc-confirmar-botoes">
       <button type="button" class="btn btn-ghost" id="enc-cancelar">Cancelar</button>
-      <button class="btn btn-primary" type="submit"><i class="bi bi-send"></i> Enviar proposta</button>
+      <button class="btn btn-primary" type="submit" id="enc-enviar"><i class="bi bi-send"></i> Enviar proposta</button>
     </div>
     <div class="enc-data-erro" id="enc-data-erro" hidden>A data da 1ª sessão não cai no dia do horário escolhido.</div>
   </form>
@@ -185,13 +189,22 @@
       el('enc-alt-nome').textContent = op2.nome;
       el('enc-alt-slot').textContent = op2.rotulo;
     }
-    el('enc-alt-adicionar').hidden = !!op2 || escolhendoAlt;
+    var so = el('enc-so-terapeuta');
+    // Só ao terapeuta não combina com 2ª opção: o paciente já escolheu.
+    el('enc-so-terapeuta-rotulo').hidden = !!op2;
+    if (op2) { so.checked = false; }
+    el('enc-alt-adicionar').hidden = !!op2 || escolhendoAlt || so.checked;
     el('enc-alt-dica').hidden = !escolhendoAlt;
+    el('enc-enviar').innerHTML = so.checked
+      ? '<i class="bi bi-send"></i> Mandar só ao terapeuta'
+      : '<i class="bi bi-send"></i> Enviar proposta';
   }
   function copiar(ds) {
     return { terapeuta: ds.terapeuta, nome: ds.nome, dia: ds.dia, hora: ds.hora,
              rotulo: ds.rotulo, proxima: ds.proxima };
   }
+
+  el('enc-so-terapeuta').addEventListener('change', desenhar);
 
   // Delegação: a lista é trocada pelo HTMX a cada busca.
   document.addEventListener('click', function (ev) {

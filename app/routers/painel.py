@@ -194,6 +194,7 @@ async def pagina_hoje(
     request: Request,
     db: AsyncSession = Depends(get_db),
     proposta: str = "",
+    so_terapeuta: str = "",
     aviso: str = "",
     feito: str = "",
 ):
@@ -214,6 +215,7 @@ async def pagina_hoje(
             "ferias_pendentes": await ferias_service.pendentes(db),
             "ferias_feito": feito,
             "proposta_enviada": proposta,
+            "so_terapeuta_enviado": so_terapeuta,
             "aviso_encaminhamento": aviso,
             "ia_bloqueada_desde": llm_client.bloqueada_desde,
         },
@@ -249,6 +251,7 @@ async def parecer_ferias(
 _ERROS_RESERVA = {
     "slot_tomado": "Esse horário acabou de ser ocupado. A lista abaixo já está atualizada: escolha outro.",
     "transicao": "Este paciente já tem uma proposta em andamento.",
+    "so_terapeuta": "Para mandar só ao terapeuta, deixe uma opção de horário só.",
     "dados": "A data da primeira sessão precisa cair no mesmo dia da semana do horário escolhido.",
 }
 
@@ -347,12 +350,20 @@ async def reservar_encaminhamento(
     alt_dia_semana: str = Form(""),
     alt_hora_inicio: str = Form(""),
     alt_dat_primeira_sessao: str = Form(""),
+    so_terapeuta: str = Form(""),
 ):
     """A Thainá escolheu: o Hamilton segura o horário e a Sofia manda a
     proposta ao paciente. O vínculo só é gravado no "Aceito" do terapeuta.
 
     Os campos `alt_*` são uma 2ª opção (opcional): o paciente recebe as duas
-    propostas e escolhe uma."""
+    propostas e escolhe uma.
+
+    `so_terapeuta` marcado: o paciente já combinou este horário com a equipe, e
+    só o terapeuta recebe o pedido (`encaminhamento.mandar_so_ao_terapeuta`).
+    Não combina com 2ª opção: não há o que o paciente escolher."""
+    so_terapeuta_marcado = so_terapeuta.strip().lower() in ("1", "on", "true", "sim")
+    if so_terapeuta_marcado and alt_terapeuta_id.strip():
+        return RedirectResponse(f"/painel/encaminhamentos/{enc_id}?erro=so_terapeuta", status_code=303)
     alternativa = None
     if alt_terapeuta_id.strip():
         if not (alt_terapeuta_id.isdigit() and alt_dia_semana.isdigit() and alt_hora_inicio):
@@ -376,6 +387,11 @@ async def reservar_encaminhamento(
         return RedirectResponse(f"/painel/encaminhamentos/{enc_id}?erro={codigo}", status_code=303)
     enc = corpo.get("encaminhamento") or {}
     nome = (enc.get("paciente") or {}).get("nome") or "o paciente"
+    if so_terapeuta_marcado:
+        if not await encaminhamento_service.mandar_so_ao_terapeuta(db, enc):
+            return RedirectResponse("/painel/?aviso=terapeuta_nao_avisado", status_code=303)
+        terapeuta = ((enc.get("terapeuta") or {}).get("nome")) or "o terapeuta"
+        return RedirectResponse(f"/painel/?so_terapeuta={quote(terapeuta)}", status_code=303)
     if not await encaminhamento_service.propor_ao_paciente(db, enc):
         return RedirectResponse("/painel/?aviso=proposta_nao_saiu", status_code=303)
     return RedirectResponse(f"/painel/?proposta={quote(nome)}", status_code=303)

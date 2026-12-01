@@ -678,6 +678,43 @@ class TestTelaDaThaina:
         assert resp.headers["location"] == "/painel/?aviso=fora_da_fila"
 
     @pytest.mark.asyncio
+    async def test_so_ao_terapeuta_quando_o_paciente_ja_combinou(self, sofia, hamilton, meta):
+        """Thainá, 01/12/2026: o terapeuta não respondeu a tempo e a equipe já
+        combinou outro horário com o paciente. Só o terapeuta recebe o pedido;
+        o paciente só ouve falar de novo na confirmação, já com o horário novo."""
+        await _logar(sofia, sofia.banco)
+        resp = await sofia.post("/painel/encaminhamentos/42/reservar", data={
+            "terapeuta_id": "7", "dia_semana": "1", "hora_inicio": "19:00",
+            "dat_primeira_sessao": "2026-11-17", "so_terapeuta": "1"})
+        assert resp.status_code == 303
+        assert resp.headers["location"].startswith("/painel/?so_terapeuta=")
+        # O "sim" do paciente é registrado pela equipe, na mesma chamada do botão.
+        assert hamilton.respostas == [{"de": "paciente", "aceitou": True, "motivo": ""}]
+        assert hamilton.status == "aguardando_terapeuta"
+        [pedido] = _templates(meta)
+        assert pedido["to"] == "+" + TACIA
+        assert pedido["template"]["name"] == "encaminhamento_terapeuta"
+        assert _textos_para(meta, PACIENTE) == []
+        html = (await sofia.get(resp.headers["location"])).text
+        assert "Pedido enviado só para" in html
+
+        # Daí em diante, o fluxo de sempre: o "Aceito" confirma ao paciente.
+        await _toque(sofia, TACIA, "Aceito", "enc_aceito:42", "wamid.t1")
+        assert hamilton.status == "aceito"
+        [confirmacao] = _textos_para(meta, PACIENTE)
+        assert confirmacao.startswith("Tudo certo! Tácia Teste confirmou")
+
+    @pytest.mark.asyncio
+    async def test_so_ao_terapeuta_nao_combina_com_duas_opcoes(self, sofia, hamilton, meta):
+        await _logar(sofia, sofia.banco)
+        resp = await sofia.post("/painel/encaminhamentos/42/reservar", data={
+            "terapeuta_id": "7", "dia_semana": "1", "hora_inicio": "19:00",
+            "alt_terapeuta_id": "7", "alt_dia_semana": "3", "alt_hora_inicio": "18:30",
+            "so_terapeuta": "1"})
+        assert resp.headers["location"] == "/painel/encaminhamentos/42?erro=so_terapeuta"
+        assert hamilton.reservas == [] and _templates(meta) == []
+
+    @pytest.mark.asyncio
     async def test_horario_tomado_volta_para_a_escolha_com_aviso(self, sofia, hamilton, meta):
         hamilton.reserva_status = 409
         await _logar(sofia, sofia.banco)

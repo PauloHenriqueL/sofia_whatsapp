@@ -716,6 +716,12 @@ async def _registrar_resposta_paciente(
         await _alertar_conversa(db, conversa, "encaminhamento: paciente pediu outro horário (aba Hoje)")
         return "recusa_registrada", TEXTO_PACIENTE_NAO
 
+    await _avisar_terapeuta(db, conversa, enc, enc_id)
+    return "aceite_registrado", TEXTO_PACIENTE_SIM
+
+
+async def _avisar_terapeuta(db: AsyncSession, conversa: Conversa | None, enc: dict, enc_id) -> bool:
+    """Manda ao terapeuta o template com "Aceito"/"Não aceito". Devolve se saiu."""
     aviso = (enc.get("mensagens") or {}).get("terapeuta")
     enviado = False
     if aviso and aviso.get("telefone"):
@@ -726,10 +732,38 @@ async def _registrar_resposta_paciente(
             await _registrar_aviso_terapeuta(db, aviso, resposta_aviso)
         except whatsapp_client.WhatsAppError as exc:
             logger.error("Aviso ao terapeuta do encaminhamento %s não saiu: %s", enc_id, exc)
-    if not enviado:
+    if not enviado and conversa is not None:
         # Sem o aviso o terapeuta nunca responde, e a reserva só cairia no prazo.
         await _alertar_conversa(db, conversa, "encaminhamento: aviso ao terapeuta NÃO saiu, avisar à mão")
-    return "aceite_registrado", TEXTO_PACIENTE_SIM
+    return enviado
+
+
+async def mandar_so_ao_terapeuta(db: AsyncSession, enc: dict) -> bool:
+    """O paciente já combinou o horário com a equipe (Thainá, 01/12/2026).
+
+    Caso de uso: o terapeuta não respondeu a tempo, a reserva venceu e a
+    equipe acertou outro horário com o paciente por fora. Mandar a proposta de
+    novo ao paciente seria a terceira mensagem igual. Então a reserva recém
+    feita recebe o "sim" do paciente aqui mesmo (a mesma chamada do botão
+    "Pode ser"), e o Hamilton devolve o aviso do terapeuta, que sai na hora.
+    Daí em diante é o fluxo de sempre: o "Aceito" do terapeuta grava o vínculo
+    e o paciente recebe a confirmação com o horário novo.
+    """
+    enc_id = enc.get("id")
+    if not enc_id:
+        return False
+    cliente = hamilton_client.get_hamilton_client()
+    try:
+        status, corpo = await cliente.responder_encaminhamento(int(enc_id), "paciente", True)
+    except hamilton_client.HamiltonError as exc:
+        logger.error("Encaminhamento %s: sim do paciente não registrado: %s", enc_id, exc)
+        return False
+    if status != 200:
+        logger.error("Encaminhamento %s: sim do paciente recusado (%s)", enc_id, status)
+        return False
+    atualizado = corpo.get("encaminhamento") or {}
+    conversa = await conversa_do_paciente(db, atualizado.get("paciente") or enc.get("paciente") or {})
+    return await _avisar_terapeuta(db, conversa, atualizado, enc_id)
 
 
 # --- 4. Resposta do terapeuta ------------------------------------------------

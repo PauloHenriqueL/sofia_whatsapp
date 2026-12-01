@@ -39,6 +39,18 @@
     Proposta enviada para {{ proposta_enviada }}. Se a pessoa topar, a Sofia avisa o terapeuta sozinha.
   </div>
   {% endif %}
+  {% if so_terapeuta_enviado %}
+  <div class="aviso aviso--ok" role="status">
+    <i class="bi bi-check2-circle"></i>
+    <span>Pedido enviado só para {{ so_terapeuta_enviado }}. O paciente não recebeu nada agora: quando o terapeuta aceitar, a Sofia manda a ele a confirmação com o horário.</span>
+  </div>
+  {% endif %}
+  {% if aviso_encaminhamento == 'terapeuta_nao_avisado' %}
+  <div class="aviso aviso--erro" role="status">
+    <i class="bi bi-exclamation-triangle"></i>
+    <span>O horário foi reservado, mas o pedido não chegou ao terapeuta pelo WhatsApp. Avise o terapeuta à mão.</span>
+  </div>
+  {% endif %}
   {% if aviso_encaminhamento == 'proposta_nao_saiu' %}
   <div class="aviso aviso--erro">
     <i class="bi bi-exclamation-triangle"></i>
