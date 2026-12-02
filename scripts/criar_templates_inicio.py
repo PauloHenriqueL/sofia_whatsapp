@@ -33,17 +33,38 @@ API = "https://graph.facebook.com/v21.0"
 RODAPE = {"type": "FOOTER", "text": "Associação Allos"}
 BOTAO = {"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": "Pode falar"}]}
 
+# Histórico: `inicio_contato_atendimento` ("Podemos conversar sobre o seu
+# atendimento por aqui?") foi criado em 02/12/2026 e a Meta o classificou como
+# MARKETING: sem um motivo concreto, convite vira propaganda. Não use.
 TEMPLATES = [
     {
-        # Texto da equipe (02/12/2026). Sem o nome: serve também quando o painel
-        # não tem o nome da pessoa.
-        "name": "inicio_contato_atendimento",
+        # Convite da equipe pelo painel (02/12/2026). Sem o nome: serve também
+        # quando o painel não tem o nome da pessoa.
+        "name": "inicio_contato_recado",
         "language": "pt_BR",
         "category": "UTILITY",
         "components": [
             {
                 "type": "BODY",
-                "text": "Olá! Aqui é a equipe da Allos. Podemos conversar sobre o seu atendimento por aqui?",
+                "text": "Olá! Aqui é a equipe da Allos, com um recado sobre o seu atendimento. "
+                        "Podemos conversar por aqui?",
+            },
+            RODAPE,
+            BOTAO,
+        ],
+    },
+    {
+        # Convite das pesquisas fora da janela (`pesquisa._convidar`). O
+        # `inicio_contato_allos` diz "retornando o contato que você pediu", e
+        # quem recebe pesquisa não pediu nada.
+        "name": "convite_pesquisa_allos",
+        "language": "pt_BR",
+        "category": "UTILITY",
+        "components": [
+            {
+                "type": "BODY",
+                "text": "Olá! Aqui é a equipe da Allos. Queremos saber como está sendo o seu "
+                        "atendimento. Podemos conversar por aqui?",
             },
             RODAPE,
             BOTAO,

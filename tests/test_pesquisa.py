@@ -1648,7 +1648,9 @@ class TestConviteForaDaJanela:
             hamilton_client, "get_hamilton_client", return_value=cliente
         ):
             assert await pesquisa.iniciar(session, conversa, PRIMEIRA_SESSAO, AGORA) is True
-        envio.assert_awaited_once_with("5531999998888", "inicio_contato_allos", ["Maria"])
+        # O convite da pesquisa, não o de /painel/config ("retornando o contato
+        # que você pediu"): quem recebe pesquisa não pediu nada.
+        envio.assert_awaited_once_with("5531999998888", "convite_pesquisa_allos")
         turno.assert_not_awaited()
         assert pesquisa.em_pesquisa(conversa) is False
         assert pesquisa.convite_pendente(conversa, AGORA) is True

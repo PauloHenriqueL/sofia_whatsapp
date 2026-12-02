@@ -204,9 +204,9 @@ class TestEscolhaDoConvite:
     você pediu", e nem todo contato da equipe é retorno."""
 
     def test_o_configurado_vem_primeiro(self):
-        config_negocio._cache["template_inicio_contato"] = "inicio_contato_atendimento"
+        config_negocio._cache["template_inicio_contato"] = "inicio_contato_recado"
         nomes = [c.template for c in inicio_contato.convites_disponiveis()]
-        assert nomes[0] == "inicio_contato_atendimento"
+        assert nomes[0] == "inicio_contato_recado"
         assert sorted(nomes) == sorted(c.template for c in inicio_contato.CONVITES)
 
     def test_sem_configurado_nao_ha_convite(self):
@@ -219,21 +219,21 @@ class TestEscolhaDoConvite:
         await _login(sofia)
         html = (await sofia.get(f"/painel/conversas/{cid}/")).text
         assert 'name="template"' in html
-        assert '<option value="inicio_contato_atendimento">Sobre o atendimento</option>' in html
+        assert '<option value="inicio_contato_recado">Recado sobre o atendimento</option>' in html
 
     @pytest.mark.asyncio
     async def test_convite_sobre_o_atendimento_vai_sem_variavel(self, sofia, hamilton, meta):
         cid = await _nova(sofia, NOVO, dados_coletados={"nome_completo": "Maria"})
         await _login(sofia)
         resp = await sofia.post(f"/painel/conversas/{cid}/iniciar-contato",
-                                data={"template": "inicio_contato_atendimento"})
+                                data={"template": "inicio_contato_recado"})
         assert resp.headers["location"].endswith("contato=enviado")
         [template] = _templates(meta)
-        assert template["template"]["name"] == "inicio_contato_atendimento"
+        assert template["template"]["name"] == "inicio_contato_recado"
         assert "components" not in template["template"]
         [msg] = await _mensagens(sofia, cid)
-        assert msg.texto == ("[Início de contato pela equipe] Olá! Aqui é a equipe da Allos. "
-                             "Podemos conversar sobre o seu atendimento por aqui?")
+        assert msg.texto == ("[Início de contato pela equipe] Olá! Aqui é a equipe da Allos, com um "
+                             "recado sobre o seu atendimento. Podemos conversar por aqui?")
 
     @pytest.mark.asyncio
     async def test_convite_fora_da_lista_vai_o_padrao(self, sofia, hamilton, meta):

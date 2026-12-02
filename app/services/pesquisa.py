@@ -413,23 +413,23 @@ async def iniciar(
 async def _convidar(db: AsyncSession, conversa: Conversa, pk: int, agora: datetime) -> bool:
     """Janela fechada: manda o convite aprovado e guarda a avaliação para a
     resposta. Marca no Hamilton que abordou, senão a fila a devolveria a cada
-    rodada. Falha no envio deixa tudo como estava (volta na próxima rodada)."""
+    rodada. Falha no envio deixa tudo como estava (volta na próxima rodada).
+
+    O convite é o da pesquisa (`inicio_contato.CONVITE_PESQUISA`), não o de
+    /painel/config: aquele diz "retornando o contato que você pediu", e quem
+    recebe pesquisa não pediu nada (Victor, 02/12/2026). Sem variável."""
     from app.services import inicio_contato
 
-    template = inicio_contato.template_configurado()
-    if not template:
-        logger.error("Convite da pesquisa %s não saiu: template não configurado", pk)
-        return False
-    nome = inicio_contato._primeiro_nome(conversa)
+    convite = inicio_contato.CONVITE_PESQUISA
     try:
-        resposta = await whatsapp_client.enviar_template(conversa.numero_whatsapp, template, [nome])
+        resposta = await whatsapp_client.enviar_template(conversa.numero_whatsapp, convite.template)
     except whatsapp_client.WhatsAppError as exc:
         logger.error("Convite da pesquisa %s não saiu: %s", pk, exc)
         return False
     await conversation.registrar_mensagem_enviada(
         db,
         conversa,
-        inicio_contato.texto_do_convite(nome),
+        convite.texto_no_painel(""),
         origem="bot",
         tipo="template",
         whatsapp_message_id=whatsapp_client.id_da_resposta(resposta),

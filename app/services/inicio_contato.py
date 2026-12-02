@@ -181,16 +181,28 @@ class Convite:
 # Os convites à escolha no painel (demanda de 02/12/2026). O único que havia diz
 # "retornando o contato que você pediu", e nem todo contato da equipe é retorno.
 # O configurado em /painel/config continua sendo o padrão (o 1º da lista) e o
-# que a pesquisa, a cobrança e as mensagens programadas usam. Os corpos estão em
+# que a cobrança e as mensagens programadas usam (a pesquisa tem o dela, abaixo). Os corpos estão em
 # `scripts/criar_templates_inicio.py`. ⚠️ Convite novo só entra aqui depois de
 # APROVADO na Meta e conferida a `category` (UTILITY): escolher um que a Meta
 # não aprovou faz o envio falhar.
 CONVITES = (
     Convite("inicio_contato_allos", "Retorno de um contato que a pessoa pediu",
             "Olá, {nome}. Aqui é a equipe da Allos."),
-    Convite("inicio_contato_atendimento", "Sobre o atendimento",
-            "Olá! Aqui é a equipe da Allos. Podemos conversar sobre o seu atendimento por aqui?",
+    Convite("inicio_contato_recado", "Recado sobre o atendimento",
+            "Olá! Aqui é a equipe da Allos, com um recado sobre o seu atendimento. "
+            "Podemos conversar por aqui?",
             com_nome=False),
+)
+
+# O convite das pesquisas fora da janela (`pesquisa._convidar`). Não é o
+# configurado em /painel/config porque esse diz "retornando o contato que você
+# pediu", e quem recebe pesquisa não pediu nada. Fica fora de CONVITES: é da
+# Sofia, não da equipe.
+CONVITE_PESQUISA = Convite(
+    "convite_pesquisa_allos", "Pesquisa",
+    "Olá! Aqui é a equipe da Allos. Queremos saber como está sendo o seu atendimento. "
+    "Podemos conversar por aqui?",
+    com_nome=False,
 )
 
 
