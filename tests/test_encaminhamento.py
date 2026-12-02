@@ -1061,8 +1061,10 @@ class TestEnvioManual:
         assert "voltou para a fila" in (await sofia.get(destino)).text
 
     @pytest.mark.asyncio
-    async def test_proposta_esperando_o_terapeuta_nao_e_mexida(self, sofia, hamilton, meta):
-        """O paciente já disse sim: cancelar seria desfazer a escolha dele."""
+    async def test_proposta_esperando_o_terapeuta_tambem_e_refeita(self, sofia, hamilton, meta):
+        """Taís, 02/12/2026: disse "Funciona" e depois que queria uma mulher. A
+        equipe refaz: a recusa vai no lado do terapeuta, com o motivo da equipe."""
+        hamilton.status = "aguardando_terapeuta"
         original = hamilton.__call__
 
         def _com_proposta(request):
@@ -1073,8 +1075,10 @@ class TestEnvioManual:
 
         _ligar_hamilton(_MonkeySimples(), _com_proposta)
         await _logar(sofia, sofia.banco)
-        assert (await self._enviar(sofia)).endswith("encaminhar=em_andamento")
-        assert hamilton.respostas == []
+        assert (await self._enviar(sofia)).endswith("encaminhar=refeito")
+        assert hamilton.respostas == [{"de": "terapeuta", "aceitou": False,
+                                       "motivo": encaminhamento.MOTIVO_REFEITO}]
+        assert _templates(meta) == []
 
     @pytest.mark.asyncio
     async def test_aviso_nao_repete_texto_vindo_da_url(self, sofia, hamilton, meta):

@@ -503,16 +503,23 @@ async def enviar_manual(db: AsyncSession, conversa: Conversa) -> dict:
         return {"codigo": codigo}
 
     refeito = False
-    if enc.get("status") == "aguardando_paciente" and enc.get("id"):
+    em_aberto = {"aguardando_paciente": "paciente", "aguardando_terapeuta": "terapeuta"}
+    if enc.get("status") in em_aberto and enc.get("id"):
         # Proposta mandada e ainda sem resposta (ex.: terapeuta errado, a pessoa
         # pediu outra coisa). Apertar o botão é a equipe refazendo a escolha
         # (Thainá, 02/12/2026): a proposta cai e a pessoa volta à fila. Até aqui
         # o Hamilton devolvia o pedido aberto e nada mudava, e a pessoa não
         # aparecia em Hoje. Nada é mandado ao paciente: se ele tocar no botão
         # velho, ouve que a proposta não vale mais e que vem outra.
+        #
+        # Já aceita pelo paciente, esperando o terapeuta (Taís, 02/12/2026:
+        # respondeu "Funciona" e só depois disse que queria uma mulher): o
+        # Hamilton não tem "cancelar", então a recusa é registrada no lado do
+        # terapeuta, com o motivo dizendo que foi a equipe. Se ele tocar em
+        # "Aceito" depois, ouve que o encaminhamento não está mais aberto.
         try:
             status, corpo = await cliente.responder_encaminhamento(
-                int(enc["id"]), "paciente", False, MOTIVO_REFEITO)
+                int(enc["id"]), em_aberto[enc["status"]], False, MOTIVO_REFEITO)
         except hamilton_client.HamiltonError as exc:
             logger.error("Encaminhamento %s: não deu para refazer a proposta: %s", enc["id"], exc)
             return {"codigo": "hamilton"}
@@ -529,11 +536,10 @@ async def enviar_manual(db: AsyncSession, conversa: Conversa) -> dict:
     logger.info("Conversa %s enviada à mão ao encaminhamento", conversa.id)
     if refeito:
         return {"codigo": "refeito"}
-    # Proposta já aceita pelo paciente, esperando o terapeuta: não mexe.
     return {"codigo": "enviado" if enc.get("status", "pendente") == "pendente" else "em_andamento"}
 
 
-MOTIVO_REFEITO = "A equipe refez a escolha pelo painel."
+MOTIVO_REFEITO = "Cancelado pela equipe, que refez a escolha pelo painel (não foi recusa de quem recebeu)."
 
 
 # --- 2. Proposta ao paciente -------------------------------------------------
