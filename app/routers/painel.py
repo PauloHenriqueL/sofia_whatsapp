@@ -1009,7 +1009,11 @@ async def cadastrar(conversa_id: int, db: AsyncSession = Depends(get_db)):
 AVISOS_ENCAMINHAR = {
     "enviado": (False, "Enviado para o encaminhamento. A pessoa está na fila da aba Hoje, "
                 "e a Sofia voltou a responder nesta conversa."),
-    "em_andamento": (False, "Esta pessoa já tem uma proposta de horário em andamento. Nada mudou."),
+    "refeito": (False, "A proposta que estava esperando resposta foi cancelada e a pessoa voltou "
+                "para a fila da aba Hoje. Ela não recebeu nenhuma mensagem."),
+    "em_andamento": (False, "A pessoa já aceitou o horário e a proposta está esperando o terapeuta. "
+                     "Nada mudou: se o terapeuta recusar ou não responder em 24h, ela volta "
+                     "sozinha para a fila."),
     "faltam_dados": (True, "Não deu para cadastrar: falta {faltam}. Peça à pessoa e tente de novo."),
     "tem_terapeuta": (True, "O Hamilton diz que esta pessoa já tem terapeuta, então ela não "
                       "entra na fila. Para trocar de terapeuta, faça a mudança no Hamilton."),

@@ -985,8 +985,11 @@ class TestEnvioManual:
         assert hamilton.pedidos == []
 
     @pytest.mark.asyncio
-    async def test_proposta_em_andamento_nao_e_dita_como_enviada(self, sofia, hamilton, meta):
-        """Com proposta em curso o Hamilton devolve o pedido aberto, sem mexer."""
+    async def test_proposta_sem_resposta_e_refeita(self, sofia, hamilton, meta):
+        """Thainá, 02/12/2026: a proposta foi com o terapeuta errado e a pessoa
+        não respondeu. Apertar o botão cancela a proposta e devolve à fila,
+        sem mandar nada ao paciente. Antes: "Nada mudou", e ninguém em Hoje."""
+        hamilton.status = "aguardando_paciente"
         original = hamilton.__call__
 
         def _com_proposta(request):
@@ -997,7 +1000,28 @@ class TestEnvioManual:
 
         _ligar_hamilton(_MonkeySimples(), _com_proposta)
         await _logar(sofia, sofia.banco)
+        destino = await self._enviar(sofia)
+        assert destino.endswith("encaminhar=refeito")
+        assert hamilton.respostas == [{"de": "paciente", "aceitou": False,
+                                       "motivo": encaminhamento.MOTIVO_REFEITO}]
+        assert _templates(meta) == [] and _textos_para(meta, PACIENTE) == []
+        assert "voltou para a fila" in (await sofia.get(destino)).text
+
+    @pytest.mark.asyncio
+    async def test_proposta_esperando_o_terapeuta_nao_e_mexida(self, sofia, hamilton, meta):
+        """O paciente já disse sim: cancelar seria desfazer a escolha dele."""
+        original = hamilton.__call__
+
+        def _com_proposta(request):
+            if request.url.path == "/api/v1/encaminhamentos/pedido/":
+                return httpx.Response(200, json={
+                    "encaminhamento": {"id": 42, "status": "aguardando_terapeuta"}})
+            return original(request)
+
+        _ligar_hamilton(_MonkeySimples(), _com_proposta)
+        await _logar(sofia, sofia.banco)
         assert (await self._enviar(sofia)).endswith("encaminhar=em_andamento")
+        assert hamilton.respostas == []
 
     @pytest.mark.asyncio
     async def test_aviso_nao_repete_texto_vindo_da_url(self, sofia, hamilton, meta):

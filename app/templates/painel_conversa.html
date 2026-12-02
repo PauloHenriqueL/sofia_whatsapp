@@ -34,7 +34,7 @@
          voltar à fila (services/encaminhamento.enviar_manual). #}
       {% if not conversa.eh_terapeuta %}
         <form method="post" action="/painel/conversas/{{ conversa.id }}/encaminhar" class="acao-inline"
-              onsubmit="return confirm('Enviar esta pessoa para o encaminhamento? Ela entra na fila da aba Hoje e a Sofia volta a responder nesta conversa.')">
+              onsubmit="return confirm('Enviar esta pessoa para o encaminhamento? Ela entra na fila da aba Hoje e a Sofia volta a responder nesta conversa. Se houver uma proposta de horário esperando resposta dela, a proposta é cancelada.')">
           <button class="btn btn-ghost" type="submit"><i class="bi bi-signpost-split"></i> Enviar para o encaminhamento</button>
         </form>
       {% endif %}

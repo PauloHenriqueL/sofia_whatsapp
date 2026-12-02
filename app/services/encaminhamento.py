@@ -449,13 +449,38 @@ async def enviar_manual(db: AsyncSession, conversa: Conversa) -> dict:
         await db.commit()
         return {"codigo": codigo}
 
+    refeito = False
+    if enc.get("status") == "aguardando_paciente" and enc.get("id"):
+        # Proposta mandada e ainda sem resposta (ex.: terapeuta errado, a pessoa
+        # pediu outra coisa). Apertar o botão é a equipe refazendo a escolha
+        # (Thainá, 02/12/2026): a proposta cai e a pessoa volta à fila. Até aqui
+        # o Hamilton devolvia o pedido aberto e nada mudava, e a pessoa não
+        # aparecia em Hoje. Nada é mandado ao paciente: se ele tocar no botão
+        # velho, ouve que a proposta não vale mais e que vem outra.
+        try:
+            status, corpo = await cliente.responder_encaminhamento(
+                int(enc["id"]), "paciente", False, MOTIVO_REFEITO)
+        except hamilton_client.HamiltonError as exc:
+            logger.error("Encaminhamento %s: não deu para refazer a proposta: %s", enc["id"], exc)
+            return {"codigo": "hamilton"}
+        if status != 200:
+            return {"codigo": "em_andamento"}
+        _marcar(conversa, CHAVE_PROPOSTA, None)
+        _marcar(conversa, CHAVE_OPCOES, None)
+        _marcar(conversa, CHAVE_RECUSA_SEM_MOTIVO, None)
+        refeito = True
     conversa.dados_coletados = {**(conversa.dados_coletados or {}), CHAVE_PEDIDO: enc.get("id")}
     if conversa.modo == "humano":
         await painel.devolver_ao_bot(db, conversa)
     await db.commit()
     logger.info("Conversa %s enviada à mão ao encaminhamento", conversa.id)
-    # Com proposta já em curso o Hamilton devolve o pedido aberto sem mexer nele.
+    if refeito:
+        return {"codigo": "refeito"}
+    # Proposta já aceita pelo paciente, esperando o terapeuta: não mexe.
     return {"codigo": "enviado" if enc.get("status", "pendente") == "pendente" else "em_andamento"}
+
+
+MOTIVO_REFEITO = "A equipe refez a escolha pelo painel."
 
 
 # --- 2. Proposta ao paciente -------------------------------------------------
