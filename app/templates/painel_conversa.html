@@ -465,6 +465,13 @@
           {% endif %}
         </span>
         {% if template_inicio %}
+          {% if convites|length > 1 %}
+          <select class="input convite-escolha" name="template" aria-label="Qual convite mandar">
+            {% for c in convites %}
+            <option value="{{ c.template }}">{{ c.rotulo }}</option>
+            {% endfor %}
+          </select>
+          {% endif %}
           <button class="btn btn-primary" type="submit">
             <i class="bi bi-send"></i>
             {{ 'Mandar de novo' if conversa.contato_iniciado_em and not conversa.contato_respondido_em else 'Iniciar contato' }}

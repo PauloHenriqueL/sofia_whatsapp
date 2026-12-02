@@ -696,6 +696,7 @@ async def pagina_conversa(
             "janela_ate": janela_ate,
             "janela_aberta": inicio_contato.janela_aberta(janela_ate),
             "template_inicio": inicio_contato.template_configurado(),
+            "convites": inicio_contato.convites_disponiveis(),
             "contato_aviso": AVISOS_CONTATO.get(contato_msg),
             "encaminhar_aviso": _aviso_encaminhar(encaminhar, faltam),
             "programadas": [
@@ -799,9 +800,9 @@ AVISOS_CONTATO = {
 }
 
 
-async def _iniciar_e_redirecionar(db, conversa, request: Request, sucesso: str):
+async def _iniciar_e_redirecionar(db, conversa, request: Request, sucesso: str, template: str = ""):
     try:
-        await inicio_contato.iniciar(db, conversa, request.session.get("usuario") or "")
+        await inicio_contato.iniciar(db, conversa, request.session.get("usuario") or "", template)
     except inicio_contato.SemTemplate:
         return RedirectResponse(
             f"/painel/conversas/{conversa.id}/?contato=sem_template", status_code=303
@@ -813,12 +814,14 @@ async def _iniciar_e_redirecionar(db, conversa, request: Request, sucesso: str):
 
 
 @router.post("/conversas/{conversa_id}/iniciar-contato")
-async def iniciar_contato(conversa_id: int, request: Request, db: AsyncSession = Depends(get_db)):
-    """Manda o template de início e assume a conversa (services/inicio_contato.py)."""
+async def iniciar_contato(
+    conversa_id: int, request: Request, template: str = Form(""), db: AsyncSession = Depends(get_db)
+):
+    """Manda o convite escolhido e assume a conversa (services/inicio_contato.py)."""
     conversa = await painel.obter_conversa(db, conversa_id)
     if conversa is None:
         raise HTTPException(status_code=404, detail="Conversa não encontrada")
-    return await _iniciar_e_redirecionar(db, conversa, request, "enviado")
+    return await _iniciar_e_redirecionar(db, conversa, request, "enviado", template)
 
 
 @router.get("/contatos/novo")
@@ -832,6 +835,7 @@ async def pagina_novo_contato(request: Request, tipo: str = "paciente"):
             "erro": "",
             "form": {},
             "template_inicio": inicio_contato.template_configurado(),
+            "convites": inicio_contato.convites_disponiveis(),
         },
     )
 
@@ -844,6 +848,7 @@ async def criar_novo_contato(
     tipo: str = Form("paciente"),
     nota: str = Form(""),
     consentimento: str = Form(""),
+    template: str = Form(""),
     db: AsyncSession = Depends(get_db),
 ):
     """Número novo: cria a conversa e manda o convite (ou abre a que já existia)."""
@@ -868,12 +873,13 @@ async def criar_novo_contato(
                 "erro": erro,
                 "form": {"nome": nome, "numero": numero, "nota": nota},
                 "template_inicio": inicio_contato.template_configurado(),
+                "convites": inicio_contato.convites_disponiveis(),
             },
             status_code=400,
         )
     if not criada:
         return RedirectResponse(f"/painel/conversas/{conversa.id}/?contato=existia", status_code=303)
-    return await _iniciar_e_redirecionar(db, conversa, request, "criado")
+    return await _iniciar_e_redirecionar(db, conversa, request, "criado", template)
 
 
 @router.get("/conversas/{conversa_id}/fragment/mensagens")

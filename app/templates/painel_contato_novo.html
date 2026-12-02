@@ -54,6 +54,16 @@
                     placeholder="Ex.: retorno sobre a vaga de quinta">{{ form.nota or '' }}</textarea>
           <div class="dica">Não vai para a pessoa. Aparece para quem atender a resposta.</div>
         </div>
+        {% if convites|length > 1 %}
+        <div class="login-field">
+          <label for="template">Convite</label>
+          <select class="input" id="template" name="template">
+            {% for c in convites %}
+            <option value="{{ c.template }}">{{ c.rotulo }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% endif %}
         <div class="login-field">
           <label class="consentimento">
             <input type="checkbox" name="consentimento" value="1" required>

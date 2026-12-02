@@ -26,6 +26,7 @@ antes de criar conversa nova (`reconciliar_numero`).
 
 import logging
 import re
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
@@ -163,19 +164,64 @@ def texto_do_convite(nome: str) -> str:
     return f"[Início de contato pela equipe] Olá, {nome}. Aqui é a equipe da Allos."
 
 
-async def iniciar(db: AsyncSession, conversa: Conversa, usuario: str) -> None:
+@dataclass(frozen=True)
+class Convite:
+    """Um template de início de contato que a equipe pode escolher no painel."""
+
+    template: str
+    rotulo: str
+    # O que fica no histórico do painel (o corpo mora na Meta). `{nome}` = 1º nome.
+    resumo: str
+    com_nome: bool = True
+
+    def texto_no_painel(self, nome: str) -> str:
+        return f"[Início de contato pela equipe] {self.resumo.format(nome=nome)}"
+
+
+# Os convites à escolha no painel (demanda de 02/12/2026). O único que havia diz
+# "retornando o contato que você pediu", e nem todo contato da equipe é retorno.
+# O configurado em /painel/config continua sendo o padrão (o 1º da lista) e o
+# que a pesquisa, a cobrança e as mensagens programadas usam. Os corpos estão em
+# `scripts/criar_templates_inicio.py`. ⚠️ Convite novo só entra aqui depois de
+# APROVADO na Meta e conferida a `category` (UTILITY): escolher um que a Meta
+# não aprovou faz o envio falhar.
+CONVITES = (
+    Convite("inicio_contato_allos", "Retorno de um contato que a pessoa pediu",
+            "Olá, {nome}. Aqui é a equipe da Allos."),
+    Convite("inicio_contato_atendimento", "Sobre o atendimento",
+            "Olá! Aqui é a equipe da Allos. Podemos conversar sobre o seu atendimento por aqui?",
+            com_nome=False),
+)
+
+
+def convites_disponiveis() -> list[Convite]:
+    """Os convites do painel, com o configurado primeiro. Vazio se não há
+    template configurado (o botão fica desligado, como antes)."""
+    padrao = template_configurado()
+    if not padrao:
+        return []
+    primeiro = next((c for c in CONVITES if c.template == padrao), None)
+    if primeiro is None:
+        primeiro = Convite(padrao, "Convite padrão", "Olá, {nome}. Aqui é a equipe da Allos.")
+    return [primeiro, *(c for c in CONVITES if c.template != padrao)]
+
+
+async def iniciar(db: AsyncSession, conversa: Conversa, usuario: str, template: str | None = None) -> None:
     """Manda o template de início, grava e assume a conversa.
 
-    Falha no envio propaga (`WhatsAppError`) sem gravar nada: o painel não pode
-    mostrar como enviado o que não saiu.
+    `template` é o convite escolhido no painel; fora da lista (ou vazio) vai o
+    padrão. Falha no envio propaga (`WhatsAppError`) sem gravar nada: o painel
+    não pode mostrar como enviado o que não saiu.
     """
     from app.services import painel  # painel importa este módulo indiretamente
 
-    template = template_configurado()
-    if not template:
+    convites = convites_disponiveis()
+    if not convites:
         raise SemTemplate("Configure o nome do template em Configurações.")
+    convite = next((c for c in convites if c.template == template), convites[0])
     nome = _primeiro_nome(conversa)
-    resposta = await whatsapp_client.enviar_template(conversa.numero_whatsapp, template, [nome])
+    resposta = await whatsapp_client.enviar_template(
+        conversa.numero_whatsapp, convite.template, [nome] if convite.com_nome else None)
 
     wa_id = _wa_id(resposta)
     if wa_id and wa_id != conversa.numero_whatsapp:
@@ -184,7 +230,7 @@ async def iniciar(db: AsyncSession, conversa: Conversa, usuario: str) -> None:
     await conversation.registrar_mensagem_enviada(
         db,
         conversa,
-        texto=texto_do_convite(nome),
+        texto=convite.texto_no_painel(nome),
         origem="thaina",
         tipo="template",
         whatsapp_message_id=whatsapp_client.id_da_resposta(resposta),
