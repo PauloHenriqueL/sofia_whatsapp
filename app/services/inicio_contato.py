@@ -188,11 +188,10 @@ class Convite:
 CONVITES = (
     Convite("inicio_contato_allos", "Retorno de um contato que a pessoa pediu",
             "Olá, {nome}. Aqui é a equipe da Allos."),
-    Convite("inicio_contato_recado", "Recado sobre o atendimento",
-            "Olá! Aqui é a equipe da Allos, com um recado sobre o seu atendimento. "
-            "Podemos conversar por aqui?",
-            com_nome=False),
 )
+# Fora da lista, por enquanto: `inicio_contato_atendimento` e
+# `inicio_contato_recado` (02/12/2026) foram classificados como MARKETING pela
+# Meta. Com um só convite, o painel não mostra a escolha.
 
 # O convite das pesquisas fora da janela (`pesquisa._convidar`). Não é o
 # configurado em /painel/config porque esse diz "retornando o contato que você

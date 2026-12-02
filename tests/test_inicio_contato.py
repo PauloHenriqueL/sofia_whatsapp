@@ -199,9 +199,25 @@ class TestIniciarNaConversa:
         assert (await _ler(sofia, cid)).contato_iniciado_em is None
 
 
+RECADO = inicio_contato.Convite(
+    "inicio_contato_recado", "Recado sobre o atendimento",
+    "Olá! Aqui é a equipe da Allos, com um recado sobre o seu atendimento. Podemos conversar por aqui?",
+    com_nome=False,
+)
+
+
 class TestEscolhaDoConvite:
     """Demanda de 02/12/2026: o único convite dizia "retornando o contato que
-    você pediu", e nem todo contato da equipe é retorno."""
+    você pediu", e nem todo contato da equipe é retorno. A lista real tem um só
+    enquanto a Meta não aprovar outro como UTILITY; aqui entra um de exemplo."""
+
+    @pytest.fixture(autouse=True)
+    def _dois_convites(self, monkeypatch):
+        monkeypatch.setattr(inicio_contato, "CONVITES", (*inicio_contato.CONVITES, RECADO))
+
+    def test_um_convite_so_nao_mostra_escolha(self, monkeypatch):
+        monkeypatch.setattr(inicio_contato, "CONVITES", inicio_contato.CONVITES[:1])
+        assert len(inicio_contato.convites_disponiveis()) == 1
 
     def test_o_configurado_vem_primeiro(self):
         config_negocio._cache["template_inicio_contato"] = "inicio_contato_recado"
