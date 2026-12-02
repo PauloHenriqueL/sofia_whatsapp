@@ -589,6 +589,20 @@ class TestValidacaoDosCriterios:
         assert encaminhamento._validar_criterios("nada", {}) == {}
         assert encaminhamento._validar_criterios(None, {}) == {}
 
+    def test_preferencia_de_genero_so_quando_dita(self):
+        """Thainá, 02/12/2026: não perguntar, mas mostrar se a pessoa falou."""
+        assert encaminhamento._validar_criterios('{"genero_terapeuta": "mulher"}', {}) == {
+            "genero_terapeuta": "mulher"}
+        assert encaminhamento._validar_criterios('{"genero_terapeuta": "tanto faz"}', {}) == {}
+        [etiqueta] = encaminhamento.etiquetas({"genero_terapeuta": "homem"})
+        assert etiqueta["texto"] == "prefere terapeuta homem"
+        assert etiqueta["filtra"] is False and etiqueta["destaque"] is True
+
+    def test_ajustar_na_tela_nao_apaga_a_preferencia(self):
+        criterios = encaminhamento.criterios_do_formulario(
+            "online", "", ["1"], ["19:00"], {"genero_terapeuta": "mulher", "texto_original": "x"})
+        assert criterios["genero_terapeuta"] == "mulher"
+
 
 class TestProposta:
     @pytest.mark.asyncio

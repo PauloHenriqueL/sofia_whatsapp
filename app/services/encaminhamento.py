@@ -286,13 +286,16 @@ que ela pediu para escolhermos o terapeuta. Responda SÓ com um JSON, sem texto 
 {"modalidade": "online" | "presencial" | null,
  "abordagem_id": <número da lista abaixo> | null,
  "horarios": [{"dia_semana": 0-6, "hora_inicio": "HH:MM"}],
- "especialidade": "<tema ou público pedido, ex.: luto, ansiedade, criança>" | null}
+ "especialidade": "<tema ou público pedido, ex.: luto, ansiedade, criança>" | null,
+ "genero_terapeuta": "mulher" | "homem" | null}
 
 Regras:
 - dia_semana: 0 = segunda ... 6 = domingo. Uma entrada por horário possível que a pessoa disse.
   "Terças e quintas à noite" vira terça 19:00 e quinta 19:00. Manhã = 09:00, tarde = 14:00,
   noite = 19:00 quando ela não disser a hora. Hora em múltiplos de 30 minutos.
 - abordagem_id: só se ela pediu uma abordagem da lista. Nunca invente.
+- genero_terapeuta: só se a pessoa disse que prefere (ou quer, ou se sente melhor com) uma
+  terapeuta mulher ou um terapeuta homem. "Tanto faz", "sem preferência" ou nada dito = null.
 - Use null (ou lista vazia) para o que ela não disse. Não deduza preferência que não foi dita.
 
 Abordagens: {abordagens}
@@ -328,7 +331,16 @@ def _validar_criterios(bruto: str | None, abordagens: dict[int, str]) -> dict:
         criterios["horarios"] = horarios
     if isinstance(dados.get("especialidade"), str) and dados["especialidade"].strip():
         criterios["especialidade"] = dados["especialidade"].strip()[:200]
+    if dados.get("genero_terapeuta") in GENEROS:
+        criterios["genero_terapeuta"] = dados["genero_terapeuta"]
     return criterios
+
+
+# Preferência de gênero do terapeuta, só quando a pessoa disse (Thainá,
+# 02/12/2026: "não é pra perguntar, mas se a pessoa falar, precisa aparecer").
+# Não filtra a lista: o Hamilton não tem o gênero do terapeuta. É só leitura,
+# na etiqueta da fila e no aviso da tela de escolha.
+GENEROS = {"mulher": "prefere terapeuta mulher", "homem": "prefere terapeuta homem"}
 
 
 def _fala_original(conversa: Conversa) -> str:
@@ -1005,8 +1017,13 @@ def etiquetas(criterios: dict, abordagens: dict[int, str] | None = None) -> list
         saida.append({"texto": ", ".join(
             f"{DIAS_CURTOS[h['dia_semana']]} {hora_legivel(h['hora_inicio'])}" for h in horarios[:4]
         ) + (" …" if len(horarios) > 4 else ""), "filtra": True})
+    if criterios.get("genero_terapeuta") in GENEROS:
+        saida.append({"texto": GENEROS[criterios["genero_terapeuta"]], "filtra": False,
+                      "destaque": True,
+                      "dica": "Dito pela pessoa na conversa. Não filtra a lista."})
     if criterios.get("especialidade"):
-        saida.append({"texto": criterios["especialidade"], "filtra": False})
+        saida.append({"texto": criterios["especialidade"], "filtra": False,
+                      "dica": "Não filtra: os terapeutas ainda não têm especialidade cadastrada"})
     return saida
 
 
@@ -1085,7 +1102,11 @@ def criterios_do_formulario(modalidade: str, abordagem_id: str, dias: list[str],
                             horas: list[str], anteriores: dict) -> dict:
     """O que a Thainá ajustou na tela, no formato do Hamilton. Especialidade e
     fala original vêm do pedido: ela não edita, só lê."""
-    criterios = {k: anteriores[k] for k in ("especialidade", "texto_original") if anteriores.get(k)}
+    criterios = {
+        k: anteriores[k]
+        for k in ("especialidade", "texto_original", "genero_terapeuta")
+        if anteriores.get(k)
+    }
     if modalidade in ("online", "presencial"):
         criterios["modalidade"] = modalidade
     if abordagem_id.isdigit():

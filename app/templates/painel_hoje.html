@@ -189,7 +189,7 @@
         <div class="oque">
           <div class="enc-etiquetas">
             {% for t in e.etiquetas %}
-            <span class="chip {{ '' if t.filtra else 'enc-chip-leitura' }}" {% if not t.filtra %}title="Não filtra: os terapeutas ainda não têm especialidade cadastrada"{% endif %}>{{ t.texto }}</span>
+            <span class="chip {{ 'chip--atencao' if t.destaque else ('' if t.filtra else 'enc-chip-leitura') }}" {% if t.dica %}title="{{ t.dica }}"{% endif %}>{{ t.texto }}</span>
             {% else %}
             <span class="muted">sem preferência registrada</span>
             {% endfor %}

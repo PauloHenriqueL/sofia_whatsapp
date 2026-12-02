@@ -41,6 +41,14 @@
         <blockquote class="enc-fala">{{ criterios.texto_original }}</blockquote>
         {% endif %}
 
+        {% if criterios.genero_terapeuta in ('mulher', 'homem') %}
+        <div class="aviso enc-aviso-atencao">
+          <i class="bi bi-person-heart"></i>
+          <div>Disse na conversa que prefere <b>{{ 'uma terapeuta mulher' if criterios.genero_terapeuta == 'mulher' else 'um terapeuta homem' }}</b>.
+            Isso <b>não filtra</b> a lista: confira antes de escolher.</div>
+        </div>
+        {% endif %}
+
         {% if criterios.especialidade %}
         <div class="aviso enc-aviso-atencao">
           <i class="bi bi-info-circle"></i>
