@@ -182,10 +182,18 @@ def ler_botao(payload: str | None, prefixo: str) -> tuple[str, int] | None:
 
 
 def botao_da_mensagem(mensagem: dict, prefixo: str) -> tuple[str, int] | None:
-    """O botão de encaminhamento tocado nesta mensagem do webhook, se houver."""
-    if mensagem.get("type") != "button":
-        return None
-    return ler_botao((mensagem.get("button") or {}).get("payload"), prefixo)
+    """O botão de encaminhamento tocado nesta mensagem do webhook, se houver.
+
+    O botão de template chega como `type: button`. O da proposta mandada dentro
+    da janela (texto com botões) chega como `interactive.button_reply`, que o
+    webhook já trocou por texto mas mantém na mensagem."""
+    if mensagem.get("type") == "button":
+        payload = (mensagem.get("button") or {}).get("payload")
+    else:
+        interativo = mensagem.get("interactive")
+        resposta = interativo.get("button_reply") if isinstance(interativo, dict) else None
+        payload = resposta.get("id") if isinstance(resposta, dict) else None
+    return ler_botao(payload, prefixo) if isinstance(payload, str) else None
 
 
 def _ja_visto(wamid: str | None) -> bool:
@@ -206,16 +214,49 @@ def opcao_do_botao(codigo: str) -> int:
     return 2 if codigo.endswith("2") else 1
 
 
-def texto_da_proposta(variaveis: list[str], opcao: int | None = None) -> str:
-    """O texto do template `proposta_horario_paciente`, para o histórico do
-    painel mostrar o que o paciente recebeu. Com duas, `opcao` numera."""
+def texto_da_proposta(variaveis: list[str], opcao: int | None = None, saudacao: bool = True) -> str:
+    """O texto da proposta. Com `saudacao`, é o do template
+    `proposta_horario_paciente` (o corpo mora na Meta; aqui é só para o painel
+    mostrar o que o paciente recebeu). Sem, é a mensagem com botões que sai no
+    meio da conversa. Com duas, `opcao` numera."""
     nome, terapeuta, quando = (list(variaveis) + ["", "", ""])[:3]
-    rotulo = f"[Opção {opcao} de 2]\n" if opcao else ""
+    if saudacao:
+        abertura = (f"[Opção {opcao} de 2]\n" if opcao else "") + f"Olá, {nome}! Encontramos"
+    else:
+        abertura = f"Opção {opcao} de 2: encontramos" if opcao else "Encontramos"
     return (
-        f"{rotulo}Olá, {nome}! Encontramos um horário para a sua terapia na Allos:\n\n"
+        f"{abertura} um horário para a sua terapia na Allos:\n\n"
         f"Terapeuta: {terapeuta}\nPrimeira sessão: {quando}\n\n"
         "Esse horário funciona para você?"
     )
+
+
+# Os rótulos dos botões do template, menos o "Prefiro outro horário": botão de
+# mensagem livre aceita só 20 caracteres.
+ROTULOS_PROPOSTA = ("Pode ser", "Quero outro horário")
+
+
+async def _enviar_proposta(
+    numero: str, mensagem: dict, opcao: int | None, janela_aberta: bool
+) -> tuple[dict, str, str]:
+    """Manda uma proposta. Devolve (resposta da Meta, texto, tipo para o histórico).
+
+    Com a janela de 24h aberta a conversa está em andamento: sai como mensagem
+    com botões, sem o "Olá, Fulano!" do template, que no meio da conversa soa
+    como robô começando de novo. Fora da janela só template sai (regra da Meta).
+    Se a mensagem com botões for recusada, vai o template."""
+    if janela_aberta:
+        texto = texto_da_proposta(mensagem["variaveis"], opcao, saudacao=False)
+        botoes = list(zip(mensagem.get("botoes") or [], ROTULOS_PROPOSTA))
+        if len(botoes) == len(ROTULOS_PROPOSTA):
+            try:
+                resposta = await whatsapp_client.enviar_botoes(numero, texto, botoes)
+                return resposta, texto, "texto"
+            except whatsapp_client.WhatsAppError as exc:
+                logger.warning("Proposta com botões não saiu (%s); vai pelo template", exc)
+    resposta = await whatsapp_client.enviar_template(
+        numero, mensagem["template"], mensagem["variaveis"], botoes=mensagem["botoes"])
+    return resposta, texto_da_proposta(mensagem["variaveis"], opcao), "template"
 
 
 async def conversa_do_paciente(db: AsyncSession, paciente: dict) -> Conversa | None:
@@ -486,11 +527,14 @@ MOTIVO_REFEITO = "A equipe refez a escolha pelo painel."
 # --- 2. Proposta ao paciente -------------------------------------------------
 
 async def propor_ao_paciente(db: AsyncSession, enc: dict) -> bool:
-    """Depois da reserva: manda a proposta de horário ao paciente (template,
-    porque a escolha costuma vir fora da janela de 24h). Devolve se saiu.
+    """Depois da reserva: manda a proposta de horário ao paciente. Devolve se saiu.
 
-    Com duas opções saem dois templates, cada um com os próprios botões. Se a
-    2ª não sair, a 1ª vale sozinha e a equipe é avisada."""
+    Fora da janela de 24h vai o template, com "Olá, Fulano!"; dentro, mensagem
+    com botões sem a saudação (ver `_enviar_proposta`). Com duas opções saem
+    duas mensagens, cada uma com os próprios botões. Se a 2ª não sair, a 1ª vale
+    sozinha e a equipe é avisada."""
+    from app.services import inicio_contato
+
     mensagens = enc.get("mensagens") or {}
     principal = mensagens.get("paciente")
     alternativa = mensagens.get("paciente_alternativa")
@@ -507,11 +551,14 @@ async def propor_ao_paciente(db: AsyncSession, enc: dict) -> bool:
         return False
     envios = [principal] + ([alternativa] if alternativa else [])
     duas = len(envios) == 2
+    janela = conversa is not None and inicio_contato.janela_aberta(
+        await inicio_contato.janela_ate(db, conversa))
     saiu = []
     for mensagem in envios:
+        opcao = mensagem.get("opcao") or (1 if mensagem is principal else 2)
         try:
-            resposta = await whatsapp_client.enviar_template(
-                numero, mensagem["template"], mensagem["variaveis"], botoes=mensagem["botoes"])
+            resposta, texto, tipo = await _enviar_proposta(
+                numero, mensagem, opcao if duas else None, janela)
         except whatsapp_client.WhatsAppError as exc:
             logger.error("Proposta do encaminhamento %s não saiu: %s", enc.get("id"), exc)
             if mensagem is principal:
@@ -522,11 +569,9 @@ async def propor_ao_paciente(db: AsyncSession, enc: dict) -> bool:
             continue
         saiu.append(mensagem)
         if conversa is not None:
-            opcao = mensagem.get("opcao") or (1 if mensagem is principal else 2)
             await conversation.registrar_mensagem_enviada(
-                db, conversa, texto_da_proposta(mensagem["variaveis"], opcao if duas else None),
-                origem="bot", tipo="template",
-                whatsapp_message_id=((resposta or {}).get("messages") or [{}])[0].get("id"))
+                db, conversa, texto, origem="bot", tipo=tipo,
+                whatsapp_message_id=whatsapp_client.id_da_resposta(resposta))
     if conversa is not None:
         if enc.get("id"):
             _marcar(conversa, CHAVE_PROPOSTA, int(enc["id"]))

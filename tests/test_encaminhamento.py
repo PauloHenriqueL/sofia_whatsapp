@@ -256,6 +256,19 @@ class TestPacienteRespondeAProposta:
         assert _textos_para(meta, PACIENTE) == [encaminhamento.TEXTO_PACIENTE_SIM]
 
     @pytest.mark.asyncio
+    async def test_botao_da_proposta_mandada_no_meio_da_conversa(self, sofia, hamilton, meta):
+        """Dentro da janela a proposta sai como texto com botões: o toque volta
+        como `interactive.button_reply`, e tem de valer igual ao do template."""
+        with patch("app.routers.webhook.llm_client.get_llm_client") as llm:
+            await _entregar(sofia, {
+                "from": PACIENTE, "id": "wamid.p1", "type": "interactive",
+                "interactive": {"type": "button_reply",
+                                "button_reply": {"id": "prop_sim:42", "title": "Pode ser"}}})
+        llm.assert_not_called()
+        assert hamilton.respostas == [{"de": "paciente", "aceitou": True, "motivo": "", "opcao": 1}]
+        assert _textos_para(meta, PACIENTE) == [encaminhamento.TEXTO_PACIENTE_SIM]
+
+    @pytest.mark.asyncio
     async def test_fura_o_modo_humano(self, sofia, hamilton, meta):
         async with sofia.banco() as s:
             conversa = (await s.execute(select(Conversa))).scalar_one()
@@ -589,6 +602,32 @@ class TestProposta:
             [msg] = (await s.execute(select(Mensagem))).scalars().all()
         assert msg.tipo == "template"
         assert "Primeira sessão: terça, 17/11, às 19h" in msg.texto
+
+    @pytest.mark.asyncio
+    async def test_no_meio_da_conversa_vai_sem_ola_e_com_botoes(self, sofia, hamilton, meta):
+        """Demanda de 02/12/2026: "Olá, Breno!" no meio de uma conversa em
+        andamento soava como robô começando de novo. Só fora da janela de 24h
+        (quando o template é obrigatório) a proposta abre com a saudação."""
+        async with sofia.banco() as s:
+            conversa = (await s.execute(select(Conversa))).scalar_one()
+            s.add(Mensagem(conversa_id=conversa.id, direcao="recebida", origem="paciente",
+                           tipo="texto", texto="oi"))
+            await s.commit()
+        async with sofia.banco() as s:
+            assert await encaminhamento.propor_ao_paciente(s, _enc("aguardando_paciente"))
+        assert _templates(meta) == []
+        [proposta] = [p for p in meta if p.get("type") == "interactive"]
+        corpo = proposta["interactive"]["body"]["text"]
+        assert corpo.startswith("Encontramos um horário para a sua terapia na Allos")
+        assert "Olá" not in corpo and "Primeira sessão: terça, 17/11, às 19h" in corpo
+        assert [(b["reply"]["id"], b["reply"]["title"])
+                for b in proposta["interactive"]["action"]["buttons"]] == [
+            ("prop_sim:42", "Pode ser"), ("prop_nao:42", "Quero outro horário")]
+        async with sofia.banco() as s:
+            enviada = (await s.execute(
+                select(Mensagem).where(Mensagem.direcao == "enviada"))).scalar_one()
+        assert enviada.texto == corpo
+        assert encaminhamento.proposta_aberta(await _conversa(sofia)) == 42
 
     @pytest.mark.asyncio
     async def test_sem_conversa_usa_o_telefone_da_ficha(self, sofia, hamilton, meta):
