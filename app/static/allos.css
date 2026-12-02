@@ -539,7 +539,7 @@ details[open] > .resolvidos-cabecalho::before { transform:rotate(90deg); }
   .item .quem { width:auto; flex:1; }
   .item .tipo { width:auto; order:2; }
   .item .oque { flex:1 1 100%; order:3; }
-  .item .btn { order:4; }
+  .item .btn, .item form.acao-inline { order:4; }
   .entrada input.largo { width:100%; }
 }
 

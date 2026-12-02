@@ -565,6 +565,22 @@ async def cobranca_resolvida(conversa_id: int, db: AsyncSession = Depends(get_db
     return RedirectResponse("/painel/acompanhamento?feito=resolvido", status_code=303)
 
 
+@router.post("/conversas/{conversa_id}/pendencia-resolvida")
+async def pendencia_resolvida(
+    conversa_id: int, tipo: str = Form(...), db: AsyncSession = Depends(get_db)
+):
+    """"Marcar como resolvido" na fila da tela Hoje. O que cada tipo grava mora
+    em `hoje.marcar_resolvida`; a conversa nunca é apagada."""
+    conversa = await painel.obter_conversa(db, conversa_id)
+    if conversa is None:
+        raise HTTPException(status_code=404, detail="Conversa não encontrada")
+    try:
+        await hoje_service.marcar_resolvida(db, conversa, tipo)
+    except hoje_service.NaoResolvivel:
+        raise HTTPException(status_code=400, detail="Este item não tem 'marcar como resolvido'")
+    return RedirectResponse("/painel/?feito=pendencia_resolvida", status_code=303)
+
+
 @router.post("/conversas/{conversa_id}/alerta-resolvido")
 async def alerta_resolvido(conversa_id: int, db: AsyncSession = Depends(get_db)):
     """Tira o alerta de pesquisa da fila. A conversa e a avaliação continuam lá."""

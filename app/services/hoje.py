@@ -26,13 +26,13 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Conversa, Escalada, Mensagem, MensagemProgramada
 from app.services import acompanhamento, cadastro_abandonado, programadas
 from app.services import cobranca as cobranca_mod
-from app.services import config_negocio, contato
+from app.services import config_negocio, contato, escalation
 from app.services import contrato as contrato_mod
 from app.services import hamilton_client, metricas, tools
 
@@ -212,6 +212,8 @@ async def _sem_resposta(db: AsyncSession) -> list[dict[str, Any]]:
             "quando": m.criada_em,
         }
         for c, m in (await db.execute(q)).all()
+        # Marcado como resolvido até esta mensagem: só volta se ela escrever de novo.
+        if m.id > (_dispensadas(c).get("sem_resposta") or 0)
     ]
 
 
@@ -318,6 +320,8 @@ async def _retomadas_sem_resposta(
     ).all()
     itens = []
     for p, c in linhas:
+        if p.id in (_dispensadas(c).get("retomadas") or []):
+            continue  # alguém já marcou como resolvido na tela Hoje
         if p.enviada_em is None:
             if (p.tentativas or 0) < programadas.TENTATIVAS_MAXIMAS:
                 continue  # ainda vai tentar sozinha
@@ -390,6 +394,8 @@ async def listar_pendencias(db: AsyncSession) -> list[dict[str, Any]]:
     itens = await _sem_terapeutas(db, itens)
     for i in itens:
         i["rotulo"] = ROTULOS[i["tipo"]]
+        if i["tipo"] in CONFIRMACOES:
+            i["confirmacao"] = CONFIRMACOES[i["tipo"]].format(nome=i["nome"])
     return _ordenar(_dedupe(itens))
 
 
@@ -405,6 +411,174 @@ async def listar_pendencias_seguro(db: AsyncSession) -> list[dict[str, Any]]:
 async def contar_pendencias(db: AsyncSession) -> int:
     """Só o número, pro contador na aba. Roda em toda página do painel."""
     return len(await listar_pendencias_seguro(db))
+
+
+# --- Marcar como resolvido ----------------------------------------------------
+# A tela dizia "fica aqui até alguém resolver", mas o único jeito de tirar um
+# item era agir na conversa. Muita coisa se resolve fora dela (a Thainá ligou,
+# o paciente mandou só um "obrigado", a cobrança foi acertada por fora).
+#
+# Cada tipo grava no campo que já existia para ele, para o item sair e **não
+# voltar sozinho**. O que nasce de fato novo (a pessoa escreve de novo, outra
+# chamada de volta vence) volta a aparecer, porque é outra pendência.
+#
+# `cadastro_falhou` fica sem o botão de propósito: "resolver" sem cadastrar
+# deixaria a conversa sem `paciente_hamilton_id`, e é por ele que a cobrança
+# automática, a pesquisa e o encaminhamento acham a pessoa. Os caminhos que
+# tiram esse item da fila já existem: "Cadastrar no Hamilton" na conversa
+# (procura antes de criar, então liga a ficha feita à mão) ou arquivar.
+
+# Marcadores no `dados_coletados`, como `cadastro_abandonado.CHAVE_TENTATIVA`:
+# coluna nova pediria migração para um dado que só esta tela lê.
+CHAVE_DISPENSADAS = "pendencias_resolvidas"
+CHAVE_FICHA_DESCARTADA = "cadastro_auto_descartado_em"
+
+# O texto do `confirm()` de cada tipo. Diz o que acontece e o que NÃO acontece.
+CONFIRMACOES = {
+    "escalada": (
+        "Marcar a escalada de {nome} como resolvida?\n\n"
+        "A conversa continua com a equipe: a Sofia só volta a responder se alguém "
+        "clicar em \"Devolver ao bot\" na conversa. Se a pessoa escrever de novo, "
+        "ela volta para esta fila."
+    ),
+    "alerta_pesquisa": (
+        "Marcar o alerta de pesquisa de {nome} como resolvido?\n\n"
+        "A avaliação continua guardada na conversa, e dá para reabrir o alerta por lá."
+    ),
+    "cobranca_travada": (
+        "Marcar a cobrança de {nome} como resolvida?\n\n"
+        "Ela vai para \"Resolvidos\" no Acompanhamento, onde dá para reabrir."
+    ),
+    "cadastro_a_confirmar": (
+        "Descartar a ficha que a Sofia montou para {nome}?\n\n"
+        "Nada vai para o Hamilton. O que a pessoa contou continua na conversa."
+    ),
+    "sem_resposta": (
+        "Marcar {nome} como resolvido sem responder?\n\n"
+        "Use quando não há o que responder (um \"obrigado\", por exemplo). "
+        "Se a pessoa escrever de novo, ela volta para esta fila."
+    ),
+    "retomada_sem_resposta": (
+        "Marcar a chamada de volta de {nome} como resolvida?\n\n"
+        "Nada é enviado à pessoa. Um novo combinado de chamar de volta aparece de novo."
+    ),
+}
+RESOLVIVEIS = frozenset(CONFIRMACOES)
+
+
+class NaoResolvivel(ValueError):
+    """Tipo de pendência que não tem "marcar como resolvido"."""
+
+
+def _dispensadas(conversa: Conversa) -> dict[str, Any]:
+    valor = (conversa.dados_coletados or {}).get(CHAVE_DISPENSADAS)
+    return valor if isinstance(valor, dict) else {}
+
+
+async def _gravar_dados(db: AsyncSession, conversa: Conversa, dados: dict) -> None:
+    """`UPDATE` explícito: marcar resolvido não é atividade da conversa.
+
+    Pelo ORM, o `onupdate` de `atualizada_em` jogaria a conversa para o topo da
+    lista de conversas (que ordena por ela) e mudaria o "quando" de outros itens
+    desta fila. Mesmo cuidado de `anotacao.py`.
+    """
+    await db.execute(
+        update(Conversa)
+        .where(Conversa.id == conversa.id)
+        .values(dados_coletados=dados, atualizada_em=Conversa.atualizada_em)
+    )
+
+
+async def _dispensar(db: AsyncSession, conversa: Conversa, chave: str, valor: Any) -> None:
+    dados = dict(conversa.dados_coletados or {})
+    dados[CHAVE_DISPENSADAS] = {**_dispensadas(conversa), chave: valor}
+    await _gravar_dados(db, conversa, dados)
+
+
+async def _ultima_do_paciente(db: AsyncSession, conversa_id: int) -> int | None:
+    return (
+        await db.execute(
+            select(func.max(Mensagem.id)).where(
+                Mensagem.conversa_id == conversa_id, Mensagem.origem == "paciente"
+            )
+        )
+    ).scalar_one_or_none()
+
+
+async def _dispensar_sem_resposta(db: AsyncSession, conversa: Conversa) -> None:
+    """Guarda até qual mensagem da pessoa já foi tratada. Ela escrevendo de novo,
+    a mensagem nova tem id maior e a conversa volta para a fila."""
+    ultima = await _ultima_do_paciente(db, conversa.id)
+    if ultima is not None:
+        await _dispensar(db, conversa, "sem_resposta", ultima)
+
+
+async def _dispensar_retomadas(db: AsyncSession, conversa: Conversa, agora: datetime) -> None:
+    """Guarda os ids das chamadas de volta já vencidas desta conversa.
+
+    Por id, e não por "até tal id": um combinado programado antes pode vencer
+    depois, e esse ainda não foi visto por ninguém. Não marca `cancelada_em`:
+    na tela da conversa a mensagem que saiu apareceria como "Cancelada", e a
+    que falhou deixaria de segurar o follow-up (`seguimento.py`).
+    """
+    ids = (
+        await db.execute(
+            select(MensagemProgramada.id).where(
+                MensagemProgramada.conversa_id == conversa.id,
+                MensagemProgramada.cancelada_em.is_(None),
+                MensagemProgramada.enviar_em >= agora - RETOMADA_VALIDADE,
+                MensagemProgramada.enviar_em <= agora,
+            )
+        )
+    ).scalars().all()
+    if ids:
+        ja = set(_dispensadas(conversa).get("retomadas") or [])
+        await _dispensar(db, conversa, "retomadas", sorted(ja | set(ids)))
+
+
+async def _descartar_ficha(db: AsyncSession, conversa: Conversa, agora: datetime) -> None:
+    """Tira a marca de "ficha pronta". A de tentativa fica: é ela que impede o
+    cron (`cadastro_abandonado.buscar_abandonadas`) de montar a ficha de novo."""
+    dados = {
+        k: v
+        for k, v in (conversa.dados_coletados or {}).items()
+        if k != cadastro_abandonado.CHAVE_PRONTO
+    }
+    dados[CHAVE_FICHA_DESCARTADA] = agora.isoformat()
+    await _gravar_dados(db, conversa, dados)
+
+
+async def marcar_resolvida(
+    db: AsyncSession, conversa: Conversa, tipo: str, agora: datetime | None = None
+) -> None:
+    """O botão "Marcar como resolvido" da fila. Comita.
+
+    Levanta `NaoResolvivel` para tipo sem botão (ver o comentário da seção).
+    """
+    if tipo not in RESOLVIVEIS:
+        raise NaoResolvivel(tipo)
+    agora = agora or datetime.now(timezone.utc)
+
+    if tipo == "escalada":
+        # Todas as abertas: a fila mostra uma linha por conversa, e fechar só uma
+        # deixaria a próxima no lugar. Não muda o `modo` (quem atende é outra
+        # decisão, com botão próprio na conversa). Sem dispensar o "sem
+        # resposta", a mesma pessoa voltaria na hora com outro rótulo, porque a
+        # conversa segue com a equipe e foi ela quem falou por último.
+        await escalation.resolver_abertas(db, conversa)
+        await _dispensar_sem_resposta(db, conversa)
+    elif tipo == "alerta_pesquisa":
+        await acompanhamento.marcar_alerta_resolvido(db, conversa)
+    elif tipo == "cobranca_travada":
+        await acompanhamento.marcar_cobranca_resolvida(db, conversa)
+    elif tipo == "cadastro_a_confirmar":
+        await _descartar_ficha(db, conversa, agora)
+    elif tipo == "sem_resposta":
+        await _dispensar_sem_resposta(db, conversa)
+    elif tipo == "retomada_sem_resposta":
+        await _dispensar_retomadas(db, conversa, agora)
+    await db.commit()
+    logger.info("Pendência %s da conversa %s marcada como resolvida", tipo, conversa.id)
 
 
 async def _de_olho(db: AsyncSession, agora: datetime, hamilton) -> tuple[list, str | None]:

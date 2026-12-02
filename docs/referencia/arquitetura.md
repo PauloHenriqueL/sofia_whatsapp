@@ -932,6 +932,17 @@ Três bugs de verdade e uma tela nova. O que volta a quebrar se alguém mexer se
     26/11). Assumir não abre escalada, e a Hoje dizia "0 esperando você" com
     paciente aguardando desde as 18h. As falas do bot (o aviso automático) não
     contam como resposta.
+  - **"Marcar como resolvido" (02/12/2026, `hoje.marcar_resolvida`).** Cada tipo
+    grava no campo que já era dele: escalada → `resolver_abertas` (todas, sem mudar
+    o `modo`); alerta e cobrança travada → as mesmas funções do Acompanhamento;
+    ficha a confirmar → tira `CHAVE_PRONTO` e mantém a de tentativa (senão o cron
+    monta de novo). "Esperando resposta" e chamada de volta não têm campo: guardam
+    em `dados_coletados["pendencias_resolvidas"]` o id da última mensagem da pessoa
+    e os ids das programadas vencidas, então só voltam com fato novo. Não usa
+    `cancelada_em` (a mensagem enviada viraria "Cancelada" na conversa). Grava com
+    `UPDATE` explícito. **`cadastro_falhou` não tem o botão**: sem cadastrar, a
+    conversa fica sem `paciente_hamilton_id` e some da cobrança automática; sai da
+    fila por "Cadastrar no Hamilton" (procura antes de criar) ou arquivando.
   - **Só "de olho" fala com o Hamilton.** Ele fora → a fila e os números seguem.
   - O contador da aba vem da dependência `_pendencias_na_topbar`, que roda em
     **toda** página do painel — a graça é ser visto de outra tela.

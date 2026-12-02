@@ -26,6 +26,12 @@
   </div>
   {% endif %}
 
+  {% if ferias_feito == 'pendencia_resolvida' %}
+  <div class="aviso" role="status">
+    <i class="bi bi-check2-circle"></i>
+    <span>Marcado como resolvido. A conversa continua em Conversas, com todo o histórico.</span>
+  </div>
+  {% endif %}
   {% if ferias_feito in ('ferias_aprovadas', 'ferias_recusadas') %}
   <div class="aviso">
     <i class="bi bi-check2-circle"></i>
@@ -144,6 +150,15 @@
         <div class="tipo"><span class="chip chip--urgente">{{ p.rotulo }}</span></div>
         <div class="oque">{{ p.texto }}</div>
         <div class="quando">{{ p.quando|desde }}</div>
+        {# O texto do confirm vai no `data-confirmar` (Jinja autoescapa atributo) e
+           o JS o lê de lá; interpolar no `onsubmit` quebraria com "D'Ávila". #}
+        {% if p.confirmacao %}
+        <form method="post" action="/painel/conversas/{{ p.conversa_id }}/pendencia-resolvida"
+              class="acao-inline" data-confirmar="{{ p.confirmacao }}">
+          <input type="hidden" name="tipo" value="{{ p.tipo }}">
+          <button class="btn btn-ghost btn-sm" type="submit"><i class="bi bi-check2"></i> Marcar como resolvido</button>
+        </form>
+        {% endif %}
         <a class="btn btn-primary btn-sm" href="/painel/conversas/{{ p.conversa_id }}/">Abrir</a>
       </div>
       {% endfor %}
@@ -314,4 +329,16 @@
   </div>
   {% endif %}
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // "Marcar como resolvido": diz o que vai acontecer ANTES de o item sair da
+  // fila. O texto vem do `data-confirmar` (já escapado pelo Jinja).
+  document.addEventListener('submit', function (e) {
+    const form = e.target.closest('[data-confirmar]');
+    if (!form) return;
+    if (!confirm(form.dataset.confirmar)) e.preventDefault();
+  });
+</script>
 {% endblock %}
