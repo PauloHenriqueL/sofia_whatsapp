@@ -214,21 +214,61 @@ def opcao_do_botao(codigo: str) -> int:
     return 2 if codigo.endswith("2") else 1
 
 
-def texto_da_proposta(variaveis: list[str], opcao: int | None = None, saudacao: bool = True) -> str:
+# Thainá, 02/12/2026: "Esse horário funciona?" levou a Taís a dizer "Funciona"
+# antes de saber quem era o terapeuta. A pergunta agora cobre os dois. Vale só
+# para a mensagem que a Sofia escreve (janela aberta): o template mora na Meta.
+PERGUNTA_PROPOSTA = "Esse horário e esse terapeuta funcionam para você?"
+# Horário diferente do que a pessoa pediu: dizer que é o mais próximo e abrir
+# espaço para ela mandar outros (Thainá, 02/12/2026).
+AVISO_APROXIMADO = "Esse foi o horário livre mais próximo do que você pediu."
+CONVITE_OUTROS_HORARIOS = (
+    'Se não der, é só tocar em "Quero outro horário" e me contar outros dias e '
+    "horários em que você consegue."
+)
+
+
+def texto_da_proposta(
+    variaveis: list[str],
+    opcao: int | None = None,
+    saudacao: bool = True,
+    aproximado: bool = False,
+) -> str:
     """O texto da proposta. Com `saudacao`, é o do template
     `proposta_horario_paciente` (o corpo mora na Meta; aqui é só para o painel
     mostrar o que o paciente recebeu). Sem, é a mensagem com botões que sai no
-    meio da conversa. Com duas, `opcao` numera."""
+    meio da conversa. Com duas, `opcao` numera. `aproximado` (só sem saudação)
+    diz que é o horário mais próximo do pedido e convida a mandar outros."""
     nome, terapeuta, quando = (list(variaveis) + ["", "", ""])[:3]
     if saudacao:
         abertura = (f"[Opção {opcao} de 2]\n" if opcao else "") + f"Olá, {nome}! Encontramos"
+        return (
+            f"{abertura} um horário para a sua terapia na Allos:\n\n"
+            f"Terapeuta: {terapeuta}\nPrimeira sessão: {quando}\n\n"
+            "Esse horário funciona para você?"
+        )
+    abertura = f"Opção {opcao} de 2: encontramos" if opcao else "Encontramos"
+    partes = [
+        f"{abertura} um horário para a sua terapia na Allos:",
+        f"Terapeuta: {terapeuta}\nPrimeira sessão: {quando}",
+    ]
+    if aproximado:
+        partes.append(AVISO_APROXIMADO)
+        partes.append(f"{PERGUNTA_PROPOSTA} {CONVITE_OUTROS_HORARIOS}")
     else:
-        abertura = f"Opção {opcao} de 2: encontramos" if opcao else "Encontramos"
-    return (
-        f"{abertura} um horário para a sua terapia na Allos:\n\n"
-        f"Terapeuta: {terapeuta}\nPrimeira sessão: {quando}\n\n"
-        "Esse horário funciona para você?"
-    )
+        partes.append(PERGUNTA_PROPOSTA)
+    return "\n\n".join(partes)
+
+
+def horario_aproximado(criterios: dict | None, dia_semana, hora_inicio) -> bool:
+    """O horário escolhido não é um dos que a pessoa pediu. Sem horário pedido
+    (ou sem o escolhido), não há o que comparar: não é aproximado."""
+    pedidos = (criterios or {}).get("horarios") or []
+    if not pedidos or dia_semana is None or not hora_inicio:
+        return False
+    escolhido = (int(dia_semana), str(hora_inicio)[:5])
+    return escolhido not in {
+        (h.get("dia_semana"), str(h.get("hora_inicio") or "")[:5]) for h in pedidos
+    }
 
 
 # Os rótulos dos botões do template, menos o "Prefiro outro horário": botão de
@@ -237,7 +277,7 @@ ROTULOS_PROPOSTA = ("Pode ser", "Quero outro horário")
 
 
 async def _enviar_proposta(
-    numero: str, mensagem: dict, opcao: int | None, janela_aberta: bool
+    numero: str, mensagem: dict, opcao: int | None, janela_aberta: bool, aproximado: bool = False
 ) -> tuple[dict, str, str]:
     """Manda uma proposta. Devolve (resposta da Meta, texto, tipo para o histórico).
 
@@ -246,7 +286,8 @@ async def _enviar_proposta(
     como robô começando de novo. Fora da janela só template sai (regra da Meta).
     Se a mensagem com botões for recusada, vai o template."""
     if janela_aberta:
-        texto = texto_da_proposta(mensagem["variaveis"], opcao, saudacao=False)
+        texto = texto_da_proposta(
+            mensagem["variaveis"], opcao, saudacao=False, aproximado=aproximado)
         botoes = list(zip(mensagem.get("botoes") or [], ROTULOS_PROPOSTA))
         if len(botoes) == len(ROTULOS_PROPOSTA):
             try:
@@ -571,12 +612,18 @@ async def propor_ao_paciente(db: AsyncSession, enc: dict) -> bool:
     duas = len(envios) == 2
     janela = conversa is not None and inicio_contato.janela_aberta(
         await inicio_contato.janela_ate(db, conversa))
+    criterios = enc.get("criterios") or {}
+    alt = enc.get("alternativa") or {}
     saiu = []
     for mensagem in envios:
         opcao = mensagem.get("opcao") or (1 if mensagem is principal else 2)
+        if mensagem is principal:
+            aproximado = horario_aproximado(criterios, enc.get("dia_semana"), enc.get("hora_inicio"))
+        else:
+            aproximado = horario_aproximado(criterios, alt.get("dia_semana"), alt.get("hora_inicio"))
         try:
             resposta, texto, tipo = await _enviar_proposta(
-                numero, mensagem, opcao if duas else None, janela)
+                numero, mensagem, opcao if duas else None, janela, aproximado)
         except whatsapp_client.WhatsAppError as exc:
             logger.error("Proposta do encaminhamento %s não saiu: %s", enc.get("id"), exc)
             if mensagem is principal:
@@ -1054,7 +1101,7 @@ async def _mapa_abordagens(cliente) -> dict[int, str]:
 _ERRO_FILA = "Não consegui buscar os encaminhamentos no Hamilton agora."
 
 
-async def fila_para_painel(cliente=None) -> dict:
+async def fila_para_painel(cliente=None, db: AsyncSession | None = None) -> dict:
     """A fila do Hamilton pronta para a tela. **Nunca levanta**: qualquer defeito
     vira `erro`, e a aba Hoje — a home do painel — segue de pé com o resto.
 
@@ -1063,13 +1110,13 @@ async def fila_para_painel(cliente=None) -> dict:
     e esta fila é o pedaço menos importante da tela."""
     cliente = cliente or hamilton_client.get_hamilton_client()
     try:
-        return await _fila_para_painel(cliente)
+        return await _fila_para_painel(cliente, db)
     except Exception as exc:  # noqa: BLE001 — ver docstring
         logger.error("Fila de encaminhamento indisponível: %s", exc, exc_info=True)
         return {"ativo": None, "itens": [], "erro": _ERRO_FILA}
 
 
-async def _fila_para_painel(cliente) -> dict:
+async def _fila_para_painel(cliente, db: AsyncSession | None = None) -> dict:
     fila = await cliente.fila_encaminhamentos()
     if not fila.get("ativo"):
         return {"ativo": False, "itens": [], "erro": None}
@@ -1079,8 +1126,12 @@ async def _fila_para_painel(cliente) -> dict:
     itens = []
     for i in itens_brutos:
         enc, paciente, recusa = i.get("encaminhamento") or {}, i.get("paciente") or {}, i.get("ultima_recusa")
+        # A conversa, para o botão "Abrir conversa" ao lado de "Escolher
+        # terapeuta" (Thainá, 02/12/2026): sem ele era ir em Conversas e buscar.
+        conversa = await conversa_do_paciente(db, paciente) if db is not None else None
         itens.append({
             "id": enc.get("id"),
+            "conversa_id": conversa.id if conversa else None,
             "nome": paciente.get("nome") or "Paciente",
             "telefone": paciente.get("telefone"),
             "etiquetas": etiquetas(i.get("criterios") or {}, abordagens),
@@ -1126,6 +1177,36 @@ def criterios_do_formulario(modalidade: str, abordagem_id: str, dias: list[str],
     return criterios
 
 
+def _intervalos(de_ferias: list[dict]) -> list[tuple]:
+    from datetime import date as _date
+
+    saida = []
+    for f in de_ferias or []:
+        try:
+            saida.append((_date.fromisoformat(f["inicio"]), _date.fromisoformat(f["fim"])))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return saida
+
+
+def em_ferias(dia, de_ferias: list[dict]) -> bool:
+    """O dia cai dentro de um pedido de férias pendente ou aprovado."""
+    return any(inicio <= dia <= fim for inicio, fim in _intervalos(de_ferias))
+
+
+def depois_das_ferias(dia, de_ferias: list[dict]):
+    """A mesma data, ou a primeira do mesmo dia da semana depois das férias.
+
+    Férias bloqueiam o encaminhamento no período (Thainá, 02/12/2026): a 1ª
+    sessão não pode cair nelas. Vale para pedido pendente e aprovado.
+    """
+    for _ in range(60):  # teto: férias de mais de um ano não existem
+        if not em_ferias(dia, de_ferias):
+            return dia
+        dia = dia + timedelta(days=7)
+    return dia
+
+
 def carga(candidato: dict) -> str | None:
     """"7 de 10 pacientes", ou None se o Hamilton não mandou a contagem.
 
@@ -1150,14 +1231,18 @@ def preparar_candidatos(
     ferias = ferias or {}
     saida = []
     for c in candidatos:
+        de_ferias = ferias.get((c.get("terapeuta") or {}).get("id")) or []
         slots = []
         for s in c.get("slots") or []:
+            proxima = proxima_data(s["dia_semana"], hoje)
+            depois = depois_das_ferias(proxima, de_ferias)
             slots.append({
                 **s,
                 "rotulo": f"{DIAS_CURTOS[s['dia_semana']]} {hora_legivel(s['hora_inicio'])}",
                 "rotulo_longo": f"{DIAS_LONGOS[s['dia_semana']]}, {hora_legivel(s['hora_inicio'])}",
                 "exato": s.get("distancia") == 0,
-                "proxima": proxima_data(s["dia_semana"], hoje).isoformat(),
+                "proxima": depois.isoformat(),
+                "depois_das_ferias": depois != proxima,
             })
         horas = c.get("horas_livres") or 0
         saida.append({

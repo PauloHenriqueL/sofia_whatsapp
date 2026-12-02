@@ -1111,3 +1111,69 @@ class _MonkeySimples:
 
     def setattr(self, alvo, nome, valor):
         setattr(alvo, nome, valor)
+
+
+# --- 02/12/2026: pergunta, horário aproximado, abrir conversa, férias --------
+
+class TestPropostaEscritaPelaSofia:
+    def test_pergunta_cobre_horario_e_terapeuta(self):
+        texto = encaminhamento.texto_da_proposta(
+            ["Taís", "Albires Teste", "quinta, 03/12, às 20h"], saudacao=False)
+        assert texto.endswith("Esse horário e esse terapeuta funcionam para você?")
+        assert encaminhamento.AVISO_APROXIMADO not in texto
+
+    def test_horario_aproximado_avisa_e_pede_outros(self):
+        texto = encaminhamento.texto_da_proposta(
+            ["Taís", "Ana Teste", "quinta, 03/12, às 19h"], saudacao=False, aproximado=True)
+        assert encaminhamento.AVISO_APROXIMADO in texto
+        assert "outros dias e horários" in texto
+
+    def test_o_que_e_aproximado(self):
+        pedido = {"horarios": [{"dia_semana": 3, "hora_inicio": "20:00"}]}
+        assert encaminhamento.horario_aproximado(pedido, 3, "19:00") is True
+        assert encaminhamento.horario_aproximado(pedido, 3, "20:00") is False
+        assert encaminhamento.horario_aproximado({}, 3, "19:00") is False
+
+
+class TestFeriasBloqueiam:
+    def test_data_da_primeira_sessao_pula_as_ferias(self):
+        from datetime import date
+
+        ferias = {7: [{"inicio": "2026-12-03", "fim": "2026-12-18", "texto": "Férias", "em_curso": False}]}
+        cand = {"terapeuta": {"id": 7, "nome": "Tácia Teste"}, "horas_livres": 2.0,
+                "slots": [{"dia_semana": 3, "hora_inicio": "18:00", "distancia": 0}]}
+        [c] = encaminhamento.preparar_candidatos([cand], hoje=date(2026, 12, 2), ferias=ferias)
+        [slot] = c["slots"]
+        # Quinta 03/12, 10/12 e 17/12 caem nas férias: a 1ª possível é 24/12.
+        assert slot["proxima"] == "2026-12-24" and slot["depois_das_ferias"] is True
+
+    @pytest.mark.asyncio
+    async def test_reservar_dentro_das_ferias_e_barrado(self, sofia, hamilton, meta):
+        from datetime import date
+
+        from app.models import PedidoFerias
+
+        async with sofia.banco() as s:
+            conversa = Conversa(numero_whatsapp=TACIA, eh_terapeuta=True)
+            s.add(conversa)
+            await s.flush()
+            s.add(PedidoFerias(
+                conversa_id=conversa.id, terapeuta_id=7, data_inicio=date(2099, 12, 3),
+                data_fim=date(2099, 12, 18), conversou_supervisor=True,
+                conversou_pacientes=False, status="pendente"))
+            await s.commit()
+        await _logar(sofia, sofia.banco)
+        resp = await sofia.post("/painel/encaminhamentos/42/reservar", data={
+            "terapeuta_id": "7", "dia_semana": "3", "hora_inicio": "18:00",
+            "dat_primeira_sessao": "2099-12-10"})
+        assert resp.headers["location"] == "/painel/encaminhamentos/42?erro=ferias"
+        assert hamilton.reservas == [] and _templates(meta) == []
+
+
+class TestAbrirConversaNaFila:
+    @pytest.mark.asyncio
+    async def test_fila_tem_o_link_da_conversa(self, sofia, hamilton, meta):
+        cid = (await _conversa(sofia)).id
+        await _logar(sofia, sofia.banco)
+        html = (await sofia.get("/painel/")).text
+        assert f'href="/painel/conversas/{cid}/"' in html and "Abrir conversa" in html

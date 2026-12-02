@@ -501,6 +501,8 @@ async def por_terapeuta(db: AsyncSession, ids: list[int], dia: date | None = Non
                 "status": p.status,
                 "texto": f"Férias {periodo(p)} ({ROTULO_STATUS[p.status]})",
                 "em_curso": p.data_inicio <= dia,
+                "inicio": p.data_inicio.isoformat(),
+                "fim": p.data_fim.isoformat(),
             }
         )
     return saida

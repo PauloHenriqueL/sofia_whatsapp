@@ -23,6 +23,7 @@
       {% for f in c.ferias %}
       <span class="chip chip--atencao"><i class="bi bi-airplane"></i> {{ f.texto }}{% if f.em_curso %} · em curso{% endif %}</span>
       {% endfor %}
+      <span class="enc-dica">Bloqueado nas férias: a 1ª sessão só pode ser marcada depois delas.</span>
     </div>
     {% endif %}
     {% if c.motivos %}
@@ -42,7 +43,8 @@
               data-hora="{{ s.hora_inicio }}"
               data-rotulo="{{ s.rotulo_longo }}"
               data-proxima="{{ s.proxima }}"
-              aria-pressed="false">{{ s.rotulo }}</button>
+              {% if s.depois_das_ferias %}title="1ª sessão em {{ s.proxima[8:10] }}/{{ s.proxima[5:7] }}, depois das férias"{% endif %}
+              aria-pressed="false">{{ s.rotulo }}{% if s.depois_das_ferias %} · a partir de {{ s.proxima[8:10] }}/{{ s.proxima[5:7] }}{% endif %}</button>
       {% endfor %}
     </div>
   </div>

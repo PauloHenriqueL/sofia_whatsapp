@@ -211,7 +211,7 @@ async def pagina_hoje(
             "request": request,
             "aba_ativa": "hoje",
             **dados,
-            "encaminhar": await encaminhamento_service.fila_para_painel(),
+            "encaminhar": await encaminhamento_service.fila_para_painel(db=db),
             "ferias_pendentes": await ferias_service.pendentes(db),
             "ferias_feito": feito,
             "proposta_enviada": proposta,
@@ -252,6 +252,7 @@ _ERROS_RESERVA = {
     "slot_tomado": "Esse horário acabou de ser ocupado. A lista abaixo já está atualizada: escolha outro.",
     "transicao": "Este paciente já tem uma proposta em andamento.",
     "so_terapeuta": "Para mandar só ao terapeuta, deixe uma opção de horário só.",
+    "ferias": "A data da 1ª sessão cai nas férias do terapeuta. Escolha uma data depois delas.",
     "dados": "A data da primeira sessão precisa cair no mesmo dia da semana do horário escolhido.",
 }
 
@@ -374,6 +375,21 @@ async def reservar_encaminhamento(
             "hora_inicio": alt_hora_inicio,
             "dat_primeira_sessao": alt_dat_primeira_sessao or None,
         }
+    # Férias bloqueiam a 1ª sessão no período (Thainá, 02/12/2026). A tela já
+    # empurra a data para depois delas; aqui é a trava para data digitada.
+    from datetime import date as _date
+
+    escolhas = [(terapeuta_id, dat_primeira_sessao)]
+    if alternativa:
+        escolhas.append((alternativa["terapeuta_id"], alt_dat_primeira_sessao))
+    ferias_de = await ferias_service.por_terapeuta(db, [t for t, _ in escolhas])
+    for tid, quando in escolhas:
+        try:
+            dia = _date.fromisoformat(quando) if quando else None
+        except ValueError:
+            dia = None
+        if dia and encaminhamento_service.em_ferias(dia, ferias_de.get(tid) or []):
+            return RedirectResponse(f"/painel/encaminhamentos/{enc_id}?erro=ferias", status_code=303)
     cliente = hamilton_client.get_hamilton_client()
     try:
         status, corpo = await cliente.reservar_encaminhamento(
