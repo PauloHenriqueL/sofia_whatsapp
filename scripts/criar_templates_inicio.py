@@ -33,6 +33,20 @@ API = "https://graph.facebook.com/v21.0"
 RODAPE = {"type": "FOOTER", "text": "Associação Allos"}
 BOTAO = {"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": "Pode falar"}]}
 
+
+def _com_nome(nome: str, texto: str) -> dict:
+    """Convite com o 1º nome em {{1}} (a Meta exige um exemplo)."""
+    return {
+        "name": nome,
+        "language": "pt_BR",
+        "category": "UTILITY",
+        "components": [
+            {"type": "BODY", "text": texto, "example": {"body_text": [["Maria"]]}},
+            RODAPE,
+            BOTAO,
+        ],
+    }
+
 # Histórico: `inicio_contato_atendimento` ("Podemos conversar sobre o seu
 # atendimento por aqui?") foi criado em 02/12/2026 e a Meta o classificou como
 # MARKETING: sem um motivo concreto, convite vira propaganda. Não use.
@@ -53,6 +67,47 @@ TEMPLATES = [
             BOTAO,
         ],
     },
+    *[
+        # Convites por MOMENTO (02/12/2026). Os dois genéricos acima viraram
+        # MARKETING: a Meta quer um motivo concreto ligado ao atendimento que
+        # já existe. Todos com o 1º nome ({{1}}) e o mesmo fecho.
+        _com_nome(nome, texto)
+        for nome, texto in (
+            ("contato_vaga_terapia",
+             "Olá, {{1}}! Aqui é a equipe da Allos, com uma atualização sobre a sua vaga "
+             "para a terapia. Podemos falar por aqui?"),
+            ("contato_inicio_terapia",
+             "Olá, {{1}}! Aqui é a equipe da Allos, sobre o início da sua terapia. "
+             "Podemos falar por aqui?"),
+            ("contato_cadastro_pendente",
+             "Olá, {{1}}! Aqui é a equipe da Allos. Faltam alguns dados do seu cadastro para "
+             "darmos sequência ao seu atendimento. Podemos falar por aqui?"),
+            ("contato_horario_sessao",
+             "Olá, {{1}}! Aqui é a equipe da Allos. Precisamos combinar com você um ajuste no "
+             "horário da sua sessão. Podemos falar por aqui?"),
+            ("contato_agenda_terapia",
+             "Olá, {{1}}! Aqui é a equipe da Allos, com um aviso sobre a agenda das suas "
+             "sessões. Podemos falar por aqui?"),
+            ("contato_pagamento_sessoes",
+             "Olá, {{1}}! Aqui é a equipe da Allos, com uma informação sobre o pagamento das "
+             "suas sessões. Podemos falar por aqui?"),
+            ("contato_troca_terapeuta",
+             "Olá, {{1}}! Aqui é a equipe da Allos, sobre a troca de terapeuta que você pediu. "
+             "Podemos falar por aqui?"),
+            ("contato_documento_atendimento",
+             "Olá, {{1}}! Aqui é a equipe da Allos, sobre o documento do seu atendimento que "
+             "você pediu. Podemos falar por aqui?"),
+            ("contato_avaliacao_neuro",
+             "Olá, {{1}}! Aqui é a equipe da Allos, com um retorno sobre a avaliação "
+             "neuropsicológica que você procurou. Podemos falar por aqui?"),
+            ("contato_sessoes_paradas",
+             "Olá, {{1}}! Aqui é a equipe da Allos. Suas sessões estão sem registro há algumas "
+             "semanas e queremos saber como seguir com o seu atendimento. Podemos falar por aqui?"),
+            ("contato_informacao_atendimento",
+             "Olá, {{1}}! Aqui é a equipe da Allos, com uma informação sobre o seu atendimento. "
+             "Podemos falar por aqui?"),
+        )
+    ],
     {
         # Convite das pesquisas fora da janela (`pesquisa._convidar`). O
         # `inicio_contato_allos` diz "retornando o contato que você pediu", e
