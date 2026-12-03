@@ -1007,6 +1007,12 @@ async def _avisar_paciente_confirmado(enc: dict) -> None:
         conversa = await conversa_do_paciente(db, enc.get("paciente") or {})
         if conversa is None:
             return
+        # Quem é o terapeuta fica guardado aqui: o aviso de pagamento pendente
+        # precisa dele, e o Hamilton não o informa à Sofia (03/12/2026).
+        from app.services import sem_pagamento
+
+        sem_pagamento.guardar_terapeuta(conversa, enc.get("terapeuta"))
+        await db.commit()
         texto = texto_paciente_confirmado(variaveis[1], variaveis[2], _e_parceria(enc, conversa))
         try:
             resposta = await whatsapp_client.enviar_texto(conversa.numero_whatsapp, texto)

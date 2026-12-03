@@ -410,6 +410,8 @@ class PedidoFerias(Base):
     observacao: Mapped[str | None] = mapped_column(Text, nullable=True)
     # "pendente" (esperando parecer), "aprovado" ou "recusado".
     status: Mapped[str] = mapped_column(String(10), default="pendente", index=True)
+    # "ferias" ou "recesso" (Thainá, 03/12/2026): mesmo caminho, rótulo diferente.
+    tipo: Mapped[str] = mapped_column(String(10), default="ferias", server_default="ferias")
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     decidido_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Username de quem deu o parecer no painel.

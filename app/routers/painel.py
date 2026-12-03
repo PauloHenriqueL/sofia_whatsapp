@@ -21,6 +21,7 @@ from app.services import (
 )
 from app.services import encaminhamento as encaminhamento_service
 from app.services import ferias as ferias_service
+from app.services import sem_pagamento as sem_pagamento_service
 from app.services import hoje as hoje_service
 from app.services import inicio_contato, metricas, midia, painel, programadas, usuarios, whatsapp_client
 
@@ -195,6 +196,7 @@ async def pagina_hoje(
     db: AsyncSession = Depends(get_db),
     proposta: str = "",
     so_terapeuta: str = "",
+    sem_pagamento: str = "",
     recado: str = "",
     aviso: str = "",
     feito: str = "",
@@ -214,9 +216,11 @@ async def pagina_hoje(
             **dados,
             "encaminhar": await encaminhamento_service.fila_para_painel(db=db),
             "ferias_pendentes": await ferias_service.pendentes(db),
+            "sem_pagamento": await sem_pagamento_service.pendentes(db),
             "ferias_feito": feito,
             "proposta_enviada": proposta,
             "so_terapeuta_enviado": so_terapeuta,
+            "sem_pagamento_feito": sem_pagamento,
             "recado_guardado": recado == "guardado",
             "aviso_encaminhamento": aviso,
             "ia_bloqueada_desde": llm_client.bloqueada_desde,
@@ -1090,6 +1094,16 @@ def _aviso_encaminhar(codigo: str, faltam: str) -> dict | None:
     # `faltam` vem da URL: só entram os rótulos conhecidos, nunca o que foi digitado.
     itens = [_FALTAM_NO_AVISO[c] for c in faltam.split(",") if c in _FALTAM_NO_AVISO]
     return {"erro": erro, "texto": texto.format(faltam=" e ".join(itens) or "um dado do cadastro")}
+
+
+@router.post("/conversas/{conversa_id}/avisar-sem-pagamento")
+async def avisar_sem_pagamento(conversa_id: int, db: AsyncSession = Depends(get_db)):
+    """Avisa o terapeuta de que o paciente não pagou a 1ª mensalidade (03/12/2026)."""
+    conversa = await painel.obter_conversa(db, conversa_id)
+    if conversa is None:
+        raise HTTPException(status_code=404, detail="Conversa não encontrada")
+    codigo = await sem_pagamento_service.avisar_terapeuta(db, conversa)
+    return RedirectResponse(f"/painel/?sem_pagamento={codigo}", status_code=303)
 
 
 @router.post("/conversas/{conversa_id}/encaminhar")

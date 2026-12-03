@@ -34,6 +34,7 @@ from app.services import (
     reconhecimento,
     revisao,
     saida,
+    sem_pagamento,
     serializacao,
     status_entrega,
     tools,
@@ -924,6 +925,11 @@ async def _responder_a_terapeuta(session, conversa, mensagem: dict[str, Any]) ->
     botao = mensagem.get("button") or {}
     codigo = botao.get("payload") or botao.get("text")
     if tipo == "button" and codigo:
+        # "Ver" do aviso de pagamento pendente (services/sem_pagamento.py).
+        conversa_paciente = sem_pagamento.codigo_do_botao(codigo)
+        if conversa_paciente is not None:
+            await sem_pagamento.responder_botao(session, conversa, conversa_paciente)
+            return
         await lembretes_terapeutas.responder_botao(session, conversa, wamid, codigo)
         return
     if tipo == "text":

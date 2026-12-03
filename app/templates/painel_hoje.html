@@ -232,13 +232,55 @@
 
   {# ── Férias pedidas pelos terapeutas à Sofia, esperando parecer
      (services/ferias.py). Some quando não há nenhuma. ──────────────────── #}
+  {% if sem_pagamento_feito %}
+  <div class="aviso {{ 'aviso--ok' if sem_pagamento_feito == 'avisado' else 'aviso--erro' }}" role="status">
+    <i class="bi {{ 'bi-check2-circle' if sem_pagamento_feito == 'avisado' else 'bi-exclamation-triangle' }}"></i>
+    <span>
+    {% if sem_pagamento_feito == 'avisado' %}Terapeuta avisado. Ele recebe o nome do paciente e a orientação ao tocar em "Ver".
+    {% elif sem_pagamento_feito == 'sem_terapeuta' %}A Sofia não sabe quem é o terapeuta deste paciente (encaminhado antes de 03/12 ou à mão). Avise o terapeuta à mão.
+    {% elif sem_pagamento_feito == 'sem_template' %}Falta o nome do template do aviso em Configurações.
+    {% else %}O aviso não saiu pelo WhatsApp. Confira se o template já foi aprovado na Meta, ou avise à mão.{% endif %}
+    </span>
+  </div>
+  {% endif %}
+  {% if sem_pagamento %}
+  <div class="card card--atencao" style="margin-bottom:16px">
+    <div class="card-topo">
+      <div>
+        <h2><i class="bi bi-cash-coin"></i> Sem pagamento depois da 1ª sessão
+          <span class="conta conta--atencao">{{ sem_pagamento|length }}</span></h2>
+        <div class="nota">A cobrança da Sofia terminou há mais de 3 dias e o pagamento não apareceu.
+          Confira (o Pix só conta depois do comprovante) e, se for o caso, avise o terapeuta:
+          ele recebe a orientação para conversar com o paciente e registrar a desistência no Hamilton.</div>
+      </div>
+    </div>
+    <div class="fila">
+      {% for p in sem_pagamento %}
+      <div class="item">
+        <div class="quem">
+          <div class="nome">{{ p.nome }}</div>
+          <div class="meta">{{ p.terapeuta or 'terapeuta não registrado: avise à mão' }}</div>
+        </div>
+        <div class="quando">{{ p.quando|desde }}</div>
+        <a class="btn btn-ghost btn-sm" href="/painel/conversas/{{ p.conversa_id }}/"><i class="bi bi-chat-dots"></i> Abrir</a>
+        {% if p.terapeuta %}
+        <form method="post" action="/painel/conversas/{{ p.conversa_id }}/avisar-sem-pagamento" class="acao-inline"
+              onsubmit="return confirm('Avisar o terapeuta de que este paciente não pagou a 1ª mensalidade?')">
+          <button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-send"></i> Avisar terapeuta</button>
+        </form>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
   {% if ferias_pendentes %}
   <div class="card card--atencao" style="margin-bottom:16px">
     <div class="card-topo">
       <div>
         <h2>
           <i class="bi bi-airplane" style="color:var(--teal-500)"></i>
-          Férias para dar parecer
+          Férias e recessos para dar parecer
           <span class="conta conta--atencao">{{ ferias_pendentes|length }}</span>
         </h2>
         <div class="nota">
@@ -252,7 +294,7 @@
       <div class="item">
         <div class="quem">
           <div class="nome">{{ f.nome }}</div>
-          <div class="meta">{{ f.periodo }} · {{ f.dias }} dia{{ 's' if f.dias != 1 }}</div>
+          <div class="meta">{{ f.tipo }} · {{ f.periodo }} · {{ f.dias }} dia{{ 's' if f.dias != 1 }}</div>
         </div>
         <div class="oque">
           <span class="chip {{ 'chip--ok' if f.supervisor else 'chip--atencao' }}">

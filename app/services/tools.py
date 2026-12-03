@@ -544,6 +544,11 @@ TOOLS_TERAPEUTA = [
                             "nas palavras dele. Vazio se não contou nada."
                         ),
                     },
+                    "tipo": {
+                        "type": "string",
+                        "enum": ["ferias", "recesso"],
+                        "description": "'recesso' se ele falou em recesso; senão 'ferias'.",
+                    },
                 },
                 "required": [
                     "data_inicio",

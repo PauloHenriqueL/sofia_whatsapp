@@ -234,6 +234,15 @@ CAMPOS: dict[str, Campo] = {
         "É o CNPJ que já vai na nota. <em>Em branco, a Sofia oferece só o cartão.</em>",
         "valores",
     ),
+    "template_pagamento_pendente": Campo(
+        "Template do aviso de pagamento pendente",
+        "pagamento_pendente_terapeuta",
+        "texto",
+        "Nome do template aprovado na Meta que avisa o terapeuta de que um paciente "
+        "não pagou a 1ª mensalidade. Recebe o primeiro nome do terapeuta como {{1}} e "
+        "tem um botão \"Ver\". <em>Em branco, o botão \"Avisar terapeuta\" fica desligado.</em>",
+        "valores",
+    ),
     "template_inicio_contato": Campo(
         "Template para iniciar contato",
         "inicio_contato_allos",

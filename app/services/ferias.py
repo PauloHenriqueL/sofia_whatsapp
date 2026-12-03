@@ -73,6 +73,25 @@ RESPOSTA_FALHA = (
 AVISO_PASSEI = "Passei para a nossa coordenação clínica. Ela te responde por aqui."
 
 
+# Recesso segue o mesmo caminho das férias (Thainá, 03/12/2026).
+NOMES_TIPO = {"ferias": "Férias", "recesso": "Recesso"}
+
+
+def nome_tipo(pedido) -> str:
+    return NOMES_TIPO.get(getattr(pedido, "tipo", None) or "ferias", "Férias")
+
+
+# Sai logo depois de um pedido NOVO ser registrado (não na correção de datas).
+TEXTO_RECOMENDACOES = (
+    "Enquanto a coordenação avalia, algumas recomendações: converse com seu supervisor "
+    "sobre o período, se ainda não conversou. Avise seus pacientes com antecedência, "
+    "assim que o pedido for aprovado. E veja se algum paciente precisa de atenção "
+    "especial na sua ausência, por risco ou por estar num momento delicado. Se houver, "
+    "combine com o supervisor como fica o cuidado dele: manter alguma sessão, deixar um "
+    "contato de referência ou outra forma de acompanhamento."
+)
+
+
 def hoje() -> date:
     """O dia em Brasília. O fuso é lido aqui, e não no import, como em
     `escalation.quando_responde`: máquina sem a base de fusos não derruba a app."""
@@ -172,7 +191,13 @@ async def responder(db: AsyncSession, conversa: Conversa, numero: str) -> None:
                 [*historico, _mensagem_assistente(resposta, resultados), *_mensagens_tool(resultados)],
                 system_prompt=system_prompt,
             )
+            novo = any(
+                tc.name == tools.REGISTRAR_PEDIDO_FERIAS and res.get("status") == "registrado"
+                for tc, res in resultados
+            )
             texto = final.texto or texto or (AVISO_PASSEI if passou else "")
+            if novo:
+                texto = f"{texto}\n\n{TEXTO_RECOMENDACOES}" if texto.strip() else TEXTO_RECOMENDACOES
         elif _prometeu_passar(texto):
             # Rede de proteção: disse que passou e não chamou a ferramenta. Sem
             # isto o terapeuta esperaria uma resposta que ninguém sabe que deve.
@@ -298,7 +323,9 @@ def validar(
     if not isinstance(supervisor, bool) or not isinstance(pacientes, bool):
         return None, "Falta saber se ele conversou com o supervisor e com os pacientes (sim ou não)."
     observacao = str(argumentos.get("observacao") or "").strip()[:1000] or None
+    tipo = argumentos.get("tipo") if argumentos.get("tipo") in NOMES_TIPO else "ferias"
     return {
+        "tipo": tipo,
         "data_inicio": inicio,
         "data_fim": fim,
         "conversou_supervisor": supervisor,
@@ -381,7 +408,7 @@ async def _avisar_equipe(db: AsyncSession, conversa: Conversa, pedido: PedidoFer
 
     nome = pedido.terapeuta_nome or _nome_de(conversa, {})
     rotulo = (
-        f"{'mudou o' if mudou else 'pediu'} férias: {periodo(pedido)} "
+        f"{'mudou as datas: ' if mudou else 'pediu '}{nome_tipo(pedido).lower()}: {periodo(pedido)} "
         f"(supervisor: {_sim_nao(pedido.conversou_supervisor)}; "
         f"pacientes avisados: {_sim_nao(pedido.conversou_pacientes)})"
     )
@@ -446,6 +473,7 @@ def _item(pedido: PedidoFerias) -> dict:
         "conversa_id": pedido.conversa_id,
         "nome": pedido.terapeuta_nome or "Terapeuta sem cadastro reconhecido",
         "periodo": periodo(pedido),
+        "tipo": nome_tipo(pedido),
         "dias": (pedido.data_fim - pedido.data_inicio).days + 1,
         "supervisor": pedido.conversou_supervisor,
         "pacientes": pedido.conversou_pacientes,
@@ -499,7 +527,7 @@ async def por_terapeuta(db: AsyncSession, ids: list[int], dia: date | None = Non
             {
                 "periodo": periodo(p),
                 "status": p.status,
-                "texto": f"Férias {periodo(p)} ({ROTULO_STATUS[p.status]})",
+                "texto": f"{nome_tipo(p)} {periodo(p)} ({ROTULO_STATUS[p.status]})",
                 "em_curso": p.data_inicio <= dia,
                 "inicio": p.data_inicio.isoformat(),
                 "fim": p.data_fim.isoformat(),

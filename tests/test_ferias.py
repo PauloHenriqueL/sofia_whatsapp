@@ -272,7 +272,11 @@ class TestConversa:
         assert parametros[0] == "Tácia Hellen"
         assert ferias.periodo(pedido) in parametros[1]
         assert "supervisor: não" in parametros[1]
-        assert _textos(meta)[-1].startswith("Registrei.")
+        textos = _textos(meta)
+        assert any(t.startswith("Registrei.") for t in textos)
+        # Pedido novo: as recomendações saem logo depois (Thainá, 03/12/2026).
+        assert "converse com seu supervisor" in " ".join(textos)
+        assert "atenção especial na sua ausência" in " ".join(textos)
 
     @pytest.mark.asyncio
     async def test_corrigir_as_datas_atualiza_o_mesmo_pedido(self, sofia, hamilton, meta):
@@ -529,7 +533,7 @@ class TestPainel:
         vazio.fila_encaminhamentos = AsyncMock(return_value={"ativo": False, "itens": []})
         with patch.object(hamilton_client, "get_hamilton_client", return_value=vazio):
             resp = await sofia.get("/painel/")
-            assert "Férias para dar parecer" in resp.text
+            assert "Férias e recessos para dar parecer" in resp.text
             assert "Tácia Hellen" in resp.text
             assert "Não conversou com o supervisor" in resp.text
             assert "Já avisou os pacientes" in resp.text
@@ -538,7 +542,7 @@ class TestPainel:
             assert resp.status_code == 303
             assert resp.headers["location"] == "/painel/?feito=ferias_aprovadas"
             resp = await sofia.get("/painel/?feito=ferias_aprovadas")
-            assert "Férias para dar parecer" not in resp.text
+            assert "Férias e recessos para dar parecer" not in resp.text
             assert "Férias aprovadas no painel" in resp.text
 
         [pedido] = await _pedidos(sofia)
@@ -605,3 +609,28 @@ class TestCandidatos:
         # Hamilton antigo, que ainda não manda a contagem: a tela segue igual.
         [antigo] = encaminhamento.preparar_candidatos([self._candidato()])
         assert antigo["carga"] is None and antigo["ferias"] == []
+
+
+
+class TestRecesso:
+    """Thainá, 03/12/2026: recesso segue o mesmo caminho das férias."""
+
+    @pytest.mark.asyncio
+    async def test_recesso_registra_com_o_tipo_e_o_rotulo(self, sofia, hamilton, meta):
+        modelo = ModeloDeTerapeuta(_pedido_tool(tipo="recesso"), _fala("Registrei o recesso."))
+        with patch.object(llm_client, "get_llm_client", return_value=modelo):
+            await _texto_de(sofia, TACIA, f"recesso {PERIODO}", "wamid.t1")
+        [pedido] = await _pedidos(sofia)
+        assert pedido.tipo == "recesso"
+        [alerta] = _alertas(meta)
+        assert "pediu recesso" in _parametros(alerta)[1]
+        async with sofia.banco() as s:
+            mapa = await ferias.por_terapeuta(s, [7])
+        assert mapa[7][0]["texto"].startswith("Recesso ")
+
+    def test_sem_tipo_vale_ferias(self):
+        campos, _ = ferias.validar(
+            {"data_inicio": "2027-01-05", "data_fim": "2027-01-20",
+             "conversou_supervisor": True, "conversou_pacientes": True},
+            dia=date(2026, 11, 30))
+        assert campos["tipo"] == "ferias"
