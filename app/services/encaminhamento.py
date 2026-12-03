@@ -139,6 +139,23 @@ TEXTO_TERAPEUTA_RECUSOU = (
     "você de atender? Isso ajuda a equipe a acertar nos próximos encaminhamentos."
 )
 TEXTO_MOTIVO_OBRIGADO = "Obrigado, já repassamos para a equipe."
+# Motivo de horário (Thainá, 03/12/2026): o horário oferecido não existia mais
+# de verdade. Pede para o terapeuta atualizar "Meus Horários" no Hamilton, que é
+# de onde a tela de encaminhamento tira os horários livres.
+TEXTO_MOTIVO_HORARIO = (
+    "Obrigado por avisar. Para a equipe não te oferecer de novo um horário que você "
+    "não tem mais, atualize seus horários livres em \"Meus Horários\", no Hamilton:\n"
+    "https://hamilton-v2.onrender.com/api/v1/meus-horarios/\n\n"
+    "É de lá que a equipe tira os horários na hora de encaminhar."
+)
+INSTRUCAO_MOTIVO_HORARIO = (
+    "Um terapeuta recusou um paciente encaminhado e escreveu o motivo, que vem a seguir. "
+    "O motivo tem a ver com horário, dia, agenda ou falta de tempo naquele horário? "
+    "Exemplos de SIM: \"não tenho mais esse horário\", \"já tenho um compromisso\", "
+    "\"esse dia não dá\", \"fechei com outro paciente nesse horário\". Exemplos de NAO: "
+    "\"não atendo esse perfil\", \"estou sem vaga\", \"vou sair da Allos\". "
+    "Responda só SIM ou NAO."
+)
 TEXTO_SLOT_TOMADO = (
     "Esse horário foi ocupado na sua agenda enquanto esperávamos a resposta, então o "
     "encaminhamento não pôde ser concluído. A equipe vai falar com você."
@@ -1031,8 +1048,23 @@ async def capturar_motivo(db: AsyncSession, conversa: Conversa, texto: str | Non
         await hamilton_client.get_hamilton_client().motivo_encaminhamento(enc_id, texto.strip())
     except hamilton_client.HamiltonError as exc:
         logger.error("Motivo do encaminhamento %s não gravado: %s", enc_id, exc)
-    await conversation.enviar_texto_e_registrar(db, conversa, TEXTO_MOTIVO_OBRIGADO)
+    resposta = TEXTO_MOTIVO_HORARIO if await _motivo_de_horario(texto) else TEXTO_MOTIVO_OBRIGADO
+    await conversation.enviar_texto_e_registrar(db, conversa, resposta)
     return True
+
+
+async def _motivo_de_horario(texto: str) -> bool:
+    """A IA lê o motivo e diz se é de horário. Qualquer falha vira "não":
+    sai o agradecimento de sempre e nada trava."""
+    try:
+        resposta = await llm_client.get_llm_client().gerar_resposta(
+            [{"role": "user", "content": texto.strip()[:500]}],
+            system_prompt=INSTRUCAO_MOTIVO_HORARIO,
+        )
+    except Exception:  # noqa: BLE001 — o agradecimento sai do mesmo jeito
+        logger.warning("Não deu para classificar o motivo da recusa; vai o agradecimento")
+        return False
+    return (resposta.texto or "").strip().upper().startswith("SIM")
 
 
 # --- Rodada do cron ----------------------------------------------------------

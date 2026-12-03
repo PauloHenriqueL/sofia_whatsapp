@@ -454,6 +454,21 @@ class TestTerapeutaResponde:
         assert len(hamilton.respostas) == 1
 
     @pytest.mark.asyncio
+    async def test_motivo_de_horario_pede_para_atualizar_o_hamilton(self, sofia, hamilton, meta):
+        """Thainá, 03/12/2026: recusa por horário pede para atualizar Meus Horários."""
+        class Classificador:
+            async def gerar_resposta(self, historico, **kwargs):
+                return llm_client.LLMResposta(texto="SIM")
+
+        hamilton.status = "aguardando_terapeuta"
+        await _toque(sofia, TACIA, "Não aceito", "enc_recusado:42", "wamid.t1")
+        with patch.object(encaminhamento.llm_client, "get_llm_client", return_value=Classificador()):
+            await _texto(sofia, TACIA, "Já tenho um compromisso nesse dia", "wamid.t2")
+        assert hamilton.motivos == ["Já tenho um compromisso nesse dia"]
+        assert _textos_para(meta, TACIA)[-1] == encaminhamento.TEXTO_MOTIVO_HORARIO
+        assert "meus-horarios" in encaminhamento.TEXTO_MOTIVO_HORARIO
+
+    @pytest.mark.asyncio
     async def test_nao_aceito_e_o_motivo_digitado_depois(self, sofia, hamilton, meta):
         hamilton.status = "aguardando_terapeuta"
         await _toque(sofia, TACIA, "Não aceito", "enc_recusado:42", "wamid.t1")
