@@ -195,6 +195,7 @@ async def pagina_hoje(
     db: AsyncSession = Depends(get_db),
     proposta: str = "",
     so_terapeuta: str = "",
+    recado: str = "",
     aviso: str = "",
     feito: str = "",
 ):
@@ -216,6 +217,7 @@ async def pagina_hoje(
             "ferias_feito": feito,
             "proposta_enviada": proposta,
             "so_terapeuta_enviado": so_terapeuta,
+            "recado_guardado": recado == "guardado",
             "aviso_encaminhamento": aviso,
             "ia_bloqueada_desde": llm_client.bloqueada_desde,
         },
@@ -352,6 +354,7 @@ async def reservar_encaminhamento(
     alt_hora_inicio: str = Form(""),
     alt_dat_primeira_sessao: str = Form(""),
     so_terapeuta: str = Form(""),
+    recado: str = Form(""),
 ):
     """A Thainá escolheu: o Hamilton segura o horário e a Sofia manda a
     proposta ao paciente. O vínculo só é gravado no "Aceito" do terapeuta.
@@ -418,9 +421,16 @@ async def reservar_encaminhamento(
             return RedirectResponse("/painel/?aviso=terapeuta_nao_avisado", status_code=303)
         terapeuta = ((enc.get("terapeuta") or {}).get("nome")) or "o terapeuta"
         return RedirectResponse(f"/painel/?so_terapeuta={quote(terapeuta)}", status_code=303)
-    if not await encaminhamento_service.propor_ao_paciente(db, enc, reescolha=reescolha):
+    recado = encaminhamento_service.limpar_recado(recado)
+    if not await encaminhamento_service.propor_ao_paciente(
+        db, enc, reescolha=reescolha, recado=recado
+    ):
         return RedirectResponse("/painel/?aviso=proposta_nao_saiu", status_code=303)
-    return RedirectResponse(f"/painel/?proposta={quote(nome)}", status_code=303)
+    destino = f"/painel/?proposta={quote(nome)}"
+    conversa = await encaminhamento_service.conversa_do_paciente(db, enc.get("paciente") or {})
+    if recado and encaminhamento_service.recado_guardado(conversa):
+        destino += "&recado=guardado"
+    return RedirectResponse(destino, status_code=303)
 
 
 async def _pagina_lista(request, db, lista, filtro, busca, ordem, dir_, feito, pagina):

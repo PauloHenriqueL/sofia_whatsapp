@@ -1230,3 +1230,40 @@ class TestNovaEscolhaDepoisDaRecusaDoTerapeuta:
             "terapeuta_id": "7", "dia_semana": "1", "hora_inicio": "19:00",
             "dat_primeira_sessao": "2026-11-17"})
         assert propor.await_args.kwargs["reescolha"] is False
+
+
+class TestRecadoNaProposta:
+    """Thainá, 03/12/2026: caixa opcional para um recado junto da proposta."""
+
+    def test_recado_entra_antes_da_pergunta(self):
+        texto = encaminhamento.texto_da_proposta(
+            ["Maria", "Tácia Teste", "terça, 17/11, às 19h"], saudacao=False,
+            recado="A Tácia trabalha com TCC.")
+        assert "A Tácia trabalha com TCC.\n\nEsse horário e esse terapeuta" in texto
+
+    @pytest.mark.asyncio
+    async def test_janela_fechada_guarda_e_manda_na_resposta(self, sofia, hamilton, meta):
+        await _logar(sofia, sofia.banco)
+        resp = await sofia.post("/painel/encaminhamentos/42/reservar", data={
+            "terapeuta_id": "7", "dia_semana": "1", "hora_inicio": "19:00",
+            "dat_primeira_sessao": "2026-11-17", "recado": "  A Tácia trabalha com TCC.  "})
+        assert resp.headers["location"].endswith("&recado=guardado")
+        [proposta] = _templates(meta)  # sem janela: só o template
+        assert "guardado" not in proposta.get("text", {}).get("body", "")
+        assert "o seu recado sai assim que ela responder" in (
+            await sofia.get(resp.headers["location"])).text
+
+        await _toque(sofia, PACIENTE, "Pode ser", "prop_sim:42", "wamid.p1")
+        textos = _textos_para(meta, PACIENTE)
+        assert textos[0] == "A Tácia trabalha com TCC."
+        # Uma vez só.
+        await _texto(sofia, PACIENTE, "obrigada", "wamid.p2")
+        assert _textos_para(meta, PACIENTE).count("A Tácia trabalha com TCC.") == 1
+
+    @pytest.mark.asyncio
+    async def test_sem_recado_nada_muda(self, sofia, hamilton, meta):
+        await _logar(sofia, sofia.banco)
+        resp = await sofia.post("/painel/encaminhamentos/42/reservar", data={
+            "terapeuta_id": "7", "dia_semana": "1", "hora_inicio": "19:00",
+            "dat_primeira_sessao": "2026-11-17"})
+        assert "recado" not in resp.headers["location"]

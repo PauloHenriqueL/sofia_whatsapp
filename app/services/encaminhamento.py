@@ -258,12 +258,24 @@ TEXTO_REESCOLHA = (
 )
 
 
+# Recado da equipe na proposta (Thainá, 03/12/2026): uma caixa opcional na
+# tela de escolha. Com a janela aberta entra na própria proposta; fechada, fica
+# em `dados_coletados[CHAVE_RECADO]` e sai quando a pessoa responder.
+CHAVE_RECADO = "recado_proposta"
+TAMANHO_RECADO = 500
+
+
+def limpar_recado(texto: str | None) -> str:
+    return " ".join((texto or "").split())[:TAMANHO_RECADO]
+
+
 def texto_da_proposta(
     variaveis: list[str],
     opcao: int | None = None,
     saudacao: bool = True,
     aproximado: bool = False,
     reescolha: bool = False,
+    recado: str = "",
 ) -> str:
     """O texto da proposta. Com `saudacao`, é o do template
     `proposta_horario_paciente` (o corpo mora na Meta; aqui é só para o painel
@@ -287,6 +299,8 @@ def texto_da_proposta(
         aviso = (TEXTO_REESCOLHA.format(nome=nome.strip()) if nome.strip()
                  else TEXTO_REESCOLHA.replace("{nome}, p", "P"))
         partes[0] = aviso if not opcao else f"{aviso}\n\nOpção 1 de 2:"
+    if recado:
+        partes.append(recado)
     if aproximado:
         partes.append(AVISO_APROXIMADO)
         partes.append(f"{PERGUNTA_PROPOSTA} {CONVITE_OUTROS_HORARIOS}")
@@ -319,6 +333,7 @@ async def _enviar_proposta(
     janela_aberta: bool,
     aproximado: bool = False,
     reescolha: bool = False,
+    recado: str = "",
 ) -> tuple[dict, str, str]:
     """Manda uma proposta. Devolve (resposta da Meta, texto, tipo para o histórico).
 
@@ -329,7 +344,7 @@ async def _enviar_proposta(
     if janela_aberta:
         texto = texto_da_proposta(
             mensagem["variaveis"], opcao, saudacao=False, aproximado=aproximado,
-            reescolha=reescolha)
+            reescolha=reescolha, recado=recado)
         botoes = list(zip(mensagem.get("botoes") or [], ROTULOS_PROPOSTA))
         if len(botoes) == len(ROTULOS_PROPOSTA):
             try:
@@ -627,7 +642,9 @@ MOTIVO_REFEITO = "Cancelado pela equipe, que refez a escolha pelo painel (não f
 
 # --- 2. Proposta ao paciente -------------------------------------------------
 
-async def propor_ao_paciente(db: AsyncSession, enc: dict, reescolha: bool = False) -> bool:
+async def propor_ao_paciente(
+    db: AsyncSession, enc: dict, reescolha: bool = False, recado: str = ""
+) -> bool:
     """Depois da reserva: manda a proposta de horário ao paciente. Devolve se saiu.
 
     Fora da janela de 24h vai o template, com "Olá, Fulano!"; dentro, mensagem
@@ -665,7 +682,8 @@ async def propor_ao_paciente(db: AsyncSession, enc: dict, reescolha: bool = Fals
             aproximado = horario_aproximado(criterios, alt.get("dia_semana"), alt.get("hora_inicio"))
         try:
             resposta, texto, tipo = await _enviar_proposta(
-                numero, mensagem, opcao if duas else None, janela, aproximado, reescolha)
+                numero, mensagem, opcao if duas else None, janela, aproximado, reescolha,
+                recado if mensagem is principal else "")
         except whatsapp_client.WhatsAppError as exc:
             logger.error("Proposta do encaminhamento %s não saiu: %s", enc.get("id"), exc)
             if mensagem is principal:
@@ -687,7 +705,32 @@ async def propor_ao_paciente(db: AsyncSession, enc: dict, reescolha: bool = Fals
             _marcar(conversa, CHAVE_OPCOES, _descricao_das_opcoes(saiu) if len(saiu) == 2 else None)
         if len(saiu) == 2:
             await _avisar_duas_opcoes(db, conversa)
+        # Recado que não coube: a proposta saiu pelo template (janela fechada).
+        if recado and principal in saiu and not janela:
+            _marcar(conversa, CHAVE_RECADO, recado)
+        else:
+            _marcar(conversa, CHAVE_RECADO, None)
         await db.commit()
+    return True
+
+
+def recado_guardado(conversa: Conversa | None) -> bool:
+    return bool(conversa and (conversa.dados_coletados or {}).get(CHAVE_RECADO))
+
+
+async def entregar_recado_pendente(db: AsyncSession, conversa: Conversa) -> bool:
+    """A pessoa escreveu (ou tocou num botão) e a janela abriu: sai o recado que
+    a equipe deixou na proposta mandada pelo template. Uma vez só."""
+    recado = (conversa.dados_coletados or {}).get(CHAVE_RECADO)
+    if not recado:
+        return False
+    _marcar(conversa, CHAVE_RECADO, None)
+    await db.commit()
+    try:
+        await conversation.enviar_texto_e_registrar(db, conversa, recado)
+    except whatsapp_client.WhatsAppError as exc:
+        logger.error("Recado da proposta da conversa %s não saiu: %s", conversa.id, exc)
+        return False
     return True
 
 

@@ -43,6 +43,7 @@
   <div class="aviso">
     <i class="bi bi-send-check"></i>
     Proposta enviada para {{ proposta_enviada }}. Se a pessoa topar, a Sofia avisa o terapeuta sozinha.
+    {% if recado_guardado %}A pessoa não escrevia havia mais de 24h, então a proposta saiu pelo modelo da Meta: o seu recado sai assim que ela responder.{% endif %}
   </div>
   {% endif %}
   {% if so_terapeuta_enviado %}

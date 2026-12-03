@@ -781,10 +781,16 @@ async def ingerir_mensagem(mensagem: dict[str, Any]) -> None:
             # o aviso de "a equipe vai retornar" já conta como dado.
             await inicio_contato.registrar_resposta(session, conversa)
 
+            # Recado da equipe que não coube na proposta (janela fechada): a
+            # pessoa escreveu ou tocou, a janela abriu, e ele sai antes de tudo.
+            if not conversa.eh_terapeuta:
+                await encaminhamento.entregar_recado_pendente(session, conversa)
+
             # Resposta à proposta de horário do encaminhamento. Fura o modo
             # humano pelo mesmo motivo da pesquisa e da cobrança: foi a Sofia
             # quem perguntou (pelo template), e sem isto o "Pode ser" de quem
             # está com a Thainá seria ignorado.
+
             botao_proposta = encaminhamento.botao_da_mensagem(mensagem, "prop_")
             if botao_proposta:
                 resposta = await encaminhamento.tratar_botao_paciente(
