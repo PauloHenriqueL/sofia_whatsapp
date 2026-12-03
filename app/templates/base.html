@@ -43,6 +43,49 @@
       });
     }
 
+    // Som e contador (Thainá, 03/12/2026): com o painel aberto, a cada 30s
+    // pergunta se há mensagem nova numa conversa que está com a equipe ou
+    // pendência nova em Hoje. Toca um bipe e põe "(n)" no título da aba.
+    (function () {
+      if (!location.pathname.startsWith('/painel')) return;
+      var tituloBase = document.title.replace(/^\(\d+\)\s*/, '');
+      var audio = null;
+      function liberarSom() {
+        try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {}
+      }
+      // O navegador só deixa tocar som depois de um clique na página.
+      document.addEventListener('click', liberarSom, { once: true });
+      function bipe() {
+        if (!audio) return;
+        try {
+          [0, 0.18].forEach(function (atraso) {
+            var o = audio.createOscillator(), g = audio.createGain();
+            o.frequency.value = 880; g.gain.value = 0.08;
+            o.connect(g); g.connect(audio.destination);
+            o.start(audio.currentTime + atraso); o.stop(audio.currentTime + atraso + 0.12);
+          });
+        } catch (e) {}
+      }
+      function ler(chave) { try { return parseInt(localStorage.getItem(chave) || '0', 10); } catch (e) { return 0; } }
+      function gravar(chave, v) { try { localStorage.setItem(chave, String(v)); } catch (e) {} }
+      function checar() {
+        fetch('/painel/novidades', { credentials: 'same-origin' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (n) {
+            if (!n) return;
+            document.title = (n.pendencias ? '(' + n.pendencias + ') ' : '') + tituloBase;
+            var novaMensagem = n.marca > ler('sofia_marca');
+            var novaPendencia = n.pendencias > ler('sofia_pendencias');
+            if ((novaMensagem || novaPendencia) && ler('sofia_marca') > 0) bipe();
+            gravar('sofia_marca', n.marca);
+            gravar('sofia_pendencias', n.pendencias);
+          })
+          .catch(function () {});
+      }
+      checar();
+      setInterval(checar, 30000);
+    })();
+
     // Acessibilidade: linha clicável de tabela (tr[onclick] + tabindex) também
     // abre com Enter/Espaço. Delegado no document porque o HTMX troca os
     // fragmentos (lista a cada 15s) e um listener por linha se perderia.

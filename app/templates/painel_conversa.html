@@ -46,7 +46,16 @@
       {# Assumir agora se faz pelo botão sobre o campo de digitar (embaixo). #}
       {% if conversa.modo == 'humano' %}
         <form method="post" action="/painel/conversas/{{ conversa.id }}/devolver-bot" class="acao-inline">
+          {% if pode_responder_pendentes %}
+          {# A última mensagem é do paciente e a janela está aberta: dá para a
+             Sofia já responder o que ficou para trás (Thainá, 03/12/2026). #}
+          <button class="btn btn-ghost" type="submit" name="responder" value="1"
+                  title="A Sofia responde agora as últimas mensagens do paciente"><i class="bi bi-robot"></i> Devolver e responder as últimas</button>
+          <button class="btn btn-ghost" type="submit"
+                  title="A Sofia volta a responder só a partir da próxima mensagem"><i class="bi bi-robot"></i> Devolver só para as próximas</button>
+          {% else %}
           <button class="btn btn-ghost" type="submit"><i class="bi bi-robot"></i> Devolver ao bot</button>
+          {% endif %}
         </form>
       {% endif %}
       {# Paciente ou terapeuta: a escolha feita aqui vale mais que a conferência

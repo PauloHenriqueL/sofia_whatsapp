@@ -735,6 +735,10 @@ async def pagina_conversa(
             "cobranca_label": cobranca_service.STATUS_LABELS.get(conversa.cobranca_status or ""),
             "janela_ate": janela_ate,
             "janela_aberta": inicio_contato.janela_aberta(janela_ate),
+            "pode_responder_pendentes": (
+                conversa.modo == "humano"
+                and await painel.tem_mensagem_sem_resposta(db, conversa)
+            ),
             "template_inicio": inicio_contato.template_configurado(),
             "convites": inicio_contato.convites_disponiveis(),
             "contato_aviso": AVISOS_CONTATO.get(contato_msg),
@@ -1006,14 +1010,31 @@ def _destino_seguro(proximo: str, padrao: str) -> str:
     return padrao
 
 
+@router.get("/novidades")
+async def novidades(db: AsyncSession = Depends(get_db)):
+    """Som e contador do painel (Thainá, 03/12/2026). Lido a cada 30s."""
+    return await painel.novidades(db)
+
+
 @router.post("/conversas/{conversa_id}/devolver-bot")
 async def devolver_bot(
-    conversa_id: int, proximo: str = Form(""), db: AsyncSession = Depends(get_db)
+    conversa_id: int,
+    proximo: str = Form(""),
+    responder: str = Form(""),
+    db: AsyncSession = Depends(get_db),
 ):
     conversa = await painel.obter_conversa(db, conversa_id)
     if conversa is None:
         raise HTTPException(status_code=404, detail="Conversa não encontrada")
+    responder_agora = bool(responder) and await painel.tem_mensagem_sem_resposta(db, conversa)
     await painel.devolver_ao_bot(db, conversa)
+    if responder_agora:
+        # "Devolver e responder" (Thainá, 03/12/2026): a Sofia responde o que o
+        # paciente mandou e ficou sem resposta, pelo mesmo turno de sempre.
+        from app.routers import webhook
+        from app.services import serializacao
+
+        serializacao.agendar(conversa.numero_whatsapp, 1, webhook._turno_agendado)
     # `proximo` vem de quando a Thainá sai da conversa e aceita devolver ao bot.
     return RedirectResponse(
         _destino_seguro(proximo, f"/painel/conversas/{conversa_id}/"), status_code=303

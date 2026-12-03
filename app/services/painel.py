@@ -408,6 +408,46 @@ async def assumir(db: AsyncSession, conversa: Conversa) -> None:
     await db.commit()
 
 
+async def tem_mensagem_sem_resposta(db: AsyncSession, conversa: Conversa) -> bool:
+    """A última mensagem da conversa é do paciente (ninguém respondeu ainda) e a
+    janela de 24h está aberta. É quando "Devolver e responder" faz sentido
+    (Thainá, 03/12/2026)."""
+    from sqlalchemy import select
+
+    from app.models import Mensagem
+    from app.services import inicio_contato
+
+    ultima = (
+        await db.execute(
+            select(Mensagem.direcao)
+            .where(Mensagem.conversa_id == conversa.id)
+            .order_by(Mensagem.criada_em.desc(), Mensagem.id.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if ultima != "recebida":
+        return False
+    return inicio_contato.janela_aberta(await inicio_contato.janela_ate(db, conversa))
+
+
+async def novidades(db: AsyncSession) -> dict:
+    """Para o som e o contador do painel: quantas pendências há em Hoje e a
+    marca da última mensagem recebida numa conversa que está com a equipe."""
+    from sqlalchemy import func, select
+
+    from app.models import Mensagem
+    from app.services import hoje
+
+    marca = (
+        await db.execute(
+            select(func.max(Mensagem.id))
+            .join(Conversa, Mensagem.conversa_id == Conversa.id)
+            .where(Mensagem.direcao == "recebida", Conversa.modo == "humano")
+        )
+    ).scalar_one_or_none()
+    return {"pendencias": await hoje.contar_pendencias(db), "marca": marca or 0}
+
+
 async def devolver_ao_bot(db: AsyncSession, conversa: Conversa) -> None:
     """Encerra o atendimento humano e devolve a conversa ao bot."""
     conversa.modo = "bot"

@@ -1132,3 +1132,62 @@ def test_data_do_painel_sai_no_horario_de_brasilia():
     # Sem fuso (SQLite) é UTC — e a virada do dia tem que acompanhar.
     assert _fmt_data(datetime(2026, 11, 12, 1, 5)) == "11/11 22:05"
     assert _fmt_data(None) == ""
+
+
+class TestDevolverEResponder:
+    """Thainá, 03/12/2026: ao devolver ao bot, escolher se a Sofia responde já
+    as mensagens que ficaram sem resposta ou só as próximas."""
+
+    @pytest.mark.asyncio
+    async def test_com_mensagem_sem_resposta_mostra_as_duas_opcoes(self, ambiente):
+        client, maker = ambiente
+        await _login(client)
+        cid = await _seed_conversa(maker, modo="humano")
+        html = (await client.get(f"/painel/conversas/{cid}/")).text
+        assert "Devolver e responder as últimas" in html
+        assert "Devolver só para as próximas" in html
+
+    @pytest.mark.asyncio
+    async def test_responder_agenda_o_turno_da_sofia(self, ambiente, monkeypatch):
+        from app.services import serializacao
+
+        client, maker = ambiente
+        await _login(client)
+        cid = await _seed_conversa(maker, modo="humano")
+        agendados = []
+        monkeypatch.setattr(serializacao, "agendar", lambda numero, s, acao: agendados.append(numero))
+        await client.post(f"/painel/conversas/{cid}/devolver-bot", data={"responder": "1"})
+        assert agendados == ["5531999998888"]
+        async with maker() as s:
+            assert (await s.get(Conversa, cid)).modo == "bot"
+
+    @pytest.mark.asyncio
+    async def test_ultima_fala_da_equipe_nao_responde(self, ambiente, monkeypatch):
+        from app.services import serializacao
+
+        client, maker = ambiente
+        await _login(client)
+        cid = await _seed_conversa(maker, modo="humano")
+        async with maker() as s:
+            s.add(Mensagem(conversa_id=cid, direcao="enviada", origem="thaina",
+                           tipo="texto", texto="Oi! Já te respondo."))
+            await s.commit()
+        agendados = []
+        monkeypatch.setattr(serializacao, "agendar", lambda numero, s, acao: agendados.append(numero))
+        html = (await client.get(f"/painel/conversas/{cid}/")).text
+        assert "Devolver e responder as últimas" not in html
+        await client.post(f"/painel/conversas/{cid}/devolver-bot", data={"responder": "1"})
+        assert agendados == []
+
+
+class TestNovidades:
+    @pytest.mark.asyncio
+    async def test_marca_da_ultima_mensagem_com_a_equipe(self, ambiente):
+        client, maker = ambiente
+        await _login(client)
+        await _seed_conversa(maker, numero="5531911110000", modo="bot")
+        resp = await client.get("/painel/novidades")
+        assert resp.json()["marca"] == 0
+        await _seed_conversa(maker, numero="5531922220000", modo="humano")
+        dados = (await client.get("/painel/novidades")).json()
+        assert dados["marca"] > 0 and "pendencias" in dados
