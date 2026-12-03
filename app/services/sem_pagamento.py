@@ -124,6 +124,7 @@ async def pendentes(db: AsyncSession, agora: datetime | None = None) -> list[dic
             "stripe_ref": c.stripe_ref,
             "quando": c.cobranca_encerrada_em,
         })
+    await _completar_terapeutas(db, conversas, itens)
     # Pagou no cartão depois do fim da cobrança: some do card.
     try:
         await pagamentos.anotar_pagamentos(itens)
@@ -135,8 +136,38 @@ async def pendentes(db: AsyncSession, agora: datetime | None = None) -> list[dic
     ]
 
 
+async def _completar_terapeutas(db: AsyncSession, conversas, itens: list[dict]) -> None:
+    """Quem não tem o terapeuta guardado (encaminhado antes de 03/12, ou à mão)
+    pergunta ao Hamilton, que passou a informar o terapeuta de hoje. Hamilton
+    antigo ou fora do ar: fica como está ("avise à mão")."""
+    from app.services import hamilton_client
+
+    por_id = {c.id: c for c in conversas}
+    faltam = [por_id[i["conversa_id"]] for i in itens if not i.get("terapeuta")]
+    if not faltam:
+        return
+    try:
+        status = await hamilton_client.get_hamilton_client().status_primeira_consulta(
+            [c.paciente_hamilton_id for c in faltam])
+    except Exception:  # noqa: BLE001
+        logger.warning("Hamilton fora: terapeuta dos pacientes sem pagamento não conferido")
+        return
+    mudou = False
+    for c in faltam:
+        terapeuta = (status.get(c.paciente_hamilton_id) or {}).get("terapeuta")
+        if isinstance(terapeuta, dict) and terapeuta.get("telefone"):
+            guardar_terapeuta(c, terapeuta)
+            mudou = True
+    if mudou:
+        await db.commit()
+    for i in itens:
+        i["terapeuta"] = i.get("terapeuta") or terapeuta_de(por_id[i["conversa_id"]]).get("nome")
+
+
 async def avisar_terapeuta(db: AsyncSession, conversa: Conversa) -> str:
     """Manda o template ao terapeuta. Devolve o código do resultado para a tela."""
+    if not terapeuta_de(conversa).get("telefone"):
+        await _completar_terapeutas(db, [conversa], [{"conversa_id": conversa.id}])
     terapeuta = terapeuta_de(conversa)
     if not terapeuta.get("telefone"):
         return "sem_terapeuta"

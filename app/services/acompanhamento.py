@@ -53,6 +53,16 @@ def _dias_desde(agora: datetime, cadastro) -> int:
     return (agora.date() - d).days if d else 0
 
 
+def saiu_antes_de_comecar(st: dict) -> bool:
+    """O Hamilton diz que a pessoa saiu (desistência/alta registrada depois do
+    cadastro) ou está inativa. Campos novos: Hamilton antigo, sem eles, nada muda."""
+    if st.get("ativo") is False:
+        return True
+    saida = str(st.get("saida_registrada_em") or "")[:10]
+    cadastro = str(st.get("created_at") or "")[:10]
+    return bool(saida) and (not cadastro or saida >= cadastro)
+
+
 async def montar_acompanhamento(
     db: AsyncSession, hamilton=None, agora: datetime | None = None
 ) -> dict:
@@ -96,6 +106,10 @@ async def montar_acompanhamento(
             "modo": c.modo,  # a Thainá vê se a conversa está com ela ou com o bot
         }
         if not st.get("primeira_consulta_realizada"):
+            # Desistiu antes de começar (03/12/2026): a saída está registrada no
+            # Hamilton, ou a coordenação arquivou a conversa. Não está esperando.
+            if saiu_antes_de_comecar(st) or c.arquivada_em is not None:
+                continue
             item["fora_da_meta"] = dias > META_DIAS
             # A 1ª consulta só conta como realizada se o terapeuta marcar o
             # checkbox `is_realizado` no Hamilton. Desmarcado, o paciente fica

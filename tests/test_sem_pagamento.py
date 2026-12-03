@@ -102,3 +102,51 @@ class TestAviso:
     def test_codigo_do_botao(self):
         assert sem_pagamento.codigo_do_botao("pagpend:12") == 12
         assert sem_pagamento.codigo_do_botao("agenda_hoje:2026-12-03") is None
+
+
+class TestTerapeutaPeloHamilton:
+    @pytest.mark.asyncio
+    async def test_sem_terapeuta_guardado_pergunta_ao_hamilton(self, session):
+        from app.services import hamilton_client
+
+        await _paciente(session, **{sem_pagamento.CHAVE_TERAPEUTA: None})
+        cliente = AsyncMock()
+        cliente.status_primeira_consulta.return_value = {500: {"terapeuta": TERAPEUTA}}
+        with patch.object(hamilton_client, "get_hamilton_client", return_value=cliente):
+            [item] = await sem_pagamento.pendentes(session, AGORA)
+        assert item["terapeuta"] == "Fernanda Teste"
+
+
+class TestEsperaSemQuemDesistiu:
+    """Eduardo, 03/12/2026: desistência registrada no Hamilton e ele seguia na
+    espera pela 1ª sessão."""
+
+    def test_saida_registrada_depois_do_cadastro(self):
+        from app.services import acompanhamento
+
+        assert acompanhamento.saiu_antes_de_comecar(
+            {"created_at": "2026-11-24", "saida_registrada_em": "2026-12-03T10:00:00"})
+        assert acompanhamento.saiu_antes_de_comecar({"ativo": False})
+        assert not acompanhamento.saiu_antes_de_comecar({"created_at": "2026-11-24"})
+        assert not acompanhamento.saiu_antes_de_comecar(
+            {"created_at": "2026-11-24", "saida_registrada_em": "2025-01-10T10:00:00"})
+
+    @pytest.mark.asyncio
+    async def test_arquivada_ou_desistente_sai_da_espera(self, session):
+        from app.services import acompanhamento
+
+        session.add_all([
+            Conversa(numero_whatsapp="5531900000010", paciente_hamilton_id=1),
+            Conversa(numero_whatsapp="5531900000011", paciente_hamilton_id=2),
+            Conversa(numero_whatsapp="5531900000012", paciente_hamilton_id=3, arquivada_em=AGORA),
+        ])
+        await session.commit()
+        cliente = AsyncMock()
+        cliente.status_primeira_consulta.return_value = {
+            1: {"nome": "Espera", "created_at": "2026-11-24", "primeira_consulta_realizada": False},
+            2: {"nome": "Desistiu", "created_at": "2026-11-24", "primeira_consulta_realizada": False,
+                "saida_registrada_em": "2026-12-03T10:00:00"},
+            3: {"nome": "Arquivada", "created_at": "2026-11-24", "primeira_consulta_realizada": False},
+        }
+        dados = await acompanhamento.montar_acompanhamento(session, hamilton=cliente)
+        assert [e["nome"] for e in dados["espera"]] == ["Espera"]
