@@ -391,6 +391,16 @@ async def reservar_encaminhamento(
         if dia and encaminhamento_service.em_ferias(dia, ferias_de.get(tid) or []):
             return RedirectResponse(f"/painel/encaminhamentos/{enc_id}?erro=ferias", status_code=303)
     cliente = hamilton_client.get_hamilton_client()
+    # A última proposta caiu do lado do terapeuta? Então a nova vai com o aviso
+    # acolhedor de que foi preciso rever (Thainá, 03/12/2026). Lido antes de
+    # reservar, porque depois o pedido sai da fila.
+    reescolha = False
+    try:
+        item = await encaminhamento_service.item_da_fila(enc_id, cliente)
+        recusa = (item or {}).get("ultima_recusa") or {}
+        reescolha = recusa.get("status") in encaminhamento_service.RECUSAS_DO_TERAPEUTA
+    except Exception:  # noqa: BLE001 — sem o aviso a proposta sai do mesmo jeito
+        logger.warning("Encaminhamento %s: não deu para ler a última recusa", enc_id)
     try:
         status, corpo = await cliente.reservar_encaminhamento(
             enc_id, terapeuta_id, dia_semana, hora_inicio, dat_primeira_sessao or None,
@@ -408,7 +418,7 @@ async def reservar_encaminhamento(
             return RedirectResponse("/painel/?aviso=terapeuta_nao_avisado", status_code=303)
         terapeuta = ((enc.get("terapeuta") or {}).get("nome")) or "o terapeuta"
         return RedirectResponse(f"/painel/?so_terapeuta={quote(terapeuta)}", status_code=303)
-    if not await encaminhamento_service.propor_ao_paciente(db, enc):
+    if not await encaminhamento_service.propor_ao_paciente(db, enc, reescolha=reescolha):
         return RedirectResponse("/painel/?aviso=proposta_nao_saiu", status_code=303)
     return RedirectResponse(f"/painel/?proposta={quote(nome)}", status_code=303)
 

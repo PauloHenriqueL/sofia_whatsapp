@@ -1177,3 +1177,41 @@ class TestAbrirConversaNaFila:
         await _logar(sofia, sofia.banco)
         html = (await sofia.get("/painel/")).text
         assert f'href="/painel/conversas/{cid}/"' in html and "Abrir conversa" in html
+
+
+class TestNovaEscolhaDepoisDaRecusaDoTerapeuta:
+    """Thainá, 03/12/2026 (Taís): o terapeuta recusou e a equipe escolhe de
+    novo. A nova proposta chega com um aviso acolhedor do porquê."""
+
+    def test_texto_avisa_com_cuidado(self):
+        texto = encaminhamento.texto_da_proposta(
+            ["Taís", "Ana Teste", "quinta, 04/12, às 20h"], saudacao=False, reescolha=True)
+        assert texto.startswith("Taís, precisamos rever o seu encaminhamento")
+        assert "não vai ter disponibilidade" in texto
+        assert "Terapeuta: Ana Teste" in texto
+        assert texto.endswith(encaminhamento.PERGUNTA_PROPOSTA)
+
+    def test_sem_recusa_do_terapeuta_nao_avisa(self):
+        texto = encaminhamento.texto_da_proposta(["Taís", "Ana", "quinta"], saudacao=False)
+        assert "precisamos rever" not in texto
+
+    @pytest.mark.asyncio
+    async def test_reservar_le_a_ultima_recusa(self, sofia, hamilton, meta, monkeypatch):
+        from unittest.mock import AsyncMock
+
+        monkeypatch.setattr(encaminhamento, "item_da_fila", AsyncMock(return_value={
+            "ultima_recusa": {"status": "recusado_terapeuta"}}))
+        propor = AsyncMock(return_value=True)
+        monkeypatch.setattr(encaminhamento, "propor_ao_paciente", propor)
+        await _logar(sofia, sofia.banco)
+        await sofia.post("/painel/encaminhamentos/42/reservar", data={
+            "terapeuta_id": "7", "dia_semana": "1", "hora_inicio": "19:00",
+            "dat_primeira_sessao": "2026-11-17"})
+        assert propor.await_args.kwargs["reescolha"] is True
+
+        monkeypatch.setattr(encaminhamento, "item_da_fila", AsyncMock(return_value={
+            "ultima_recusa": {"status": "recusado_paciente"}}))
+        await sofia.post("/painel/encaminhamentos/42/reservar", data={
+            "terapeuta_id": "7", "dia_semana": "1", "hora_inicio": "19:00",
+            "dat_primeira_sessao": "2026-11-17"})
+        assert propor.await_args.kwargs["reescolha"] is False

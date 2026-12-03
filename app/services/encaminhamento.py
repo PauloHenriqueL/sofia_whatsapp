@@ -227,11 +227,24 @@ CONVITE_OUTROS_HORARIOS = (
 )
 
 
+# Nova escolha depois de o terapeuta recusar (ou de a equipe cancelar a
+# proposta que esperava o terapeuta). Thainá, 03/12/2026: o paciente precisa
+# saber, com cuidado, por que está recebendo outra proposta. Sem culpar
+# ninguém e sem expor o motivo: "não vai ter disponibilidade".
+RECUSAS_DO_TERAPEUTA = ("recusado_terapeuta", "cancelado")
+TEXTO_REESCOLHA = (
+    "{nome}, precisamos rever o seu encaminhamento: quem estava previsto para te atender "
+    "não vai ter disponibilidade. Sinto muito pelo vai e volta. Já separamos outra "
+    "opção com carinho para você:"
+)
+
+
 def texto_da_proposta(
     variaveis: list[str],
     opcao: int | None = None,
     saudacao: bool = True,
     aproximado: bool = False,
+    reescolha: bool = False,
 ) -> str:
     """O texto da proposta. Com `saudacao`, é o do template
     `proposta_horario_paciente` (o corpo mora na Meta; aqui é só para o painel
@@ -251,6 +264,10 @@ def texto_da_proposta(
         f"{abertura} um horário para a sua terapia na Allos:",
         f"Terapeuta: {terapeuta}\nPrimeira sessão: {quando}",
     ]
+    if reescolha and opcao in (None, 1):
+        aviso = (TEXTO_REESCOLHA.format(nome=nome.strip()) if nome.strip()
+                 else TEXTO_REESCOLHA.replace("{nome}, p", "P"))
+        partes[0] = aviso if not opcao else f"{aviso}\n\nOpção 1 de 2:"
     if aproximado:
         partes.append(AVISO_APROXIMADO)
         partes.append(f"{PERGUNTA_PROPOSTA} {CONVITE_OUTROS_HORARIOS}")
@@ -277,7 +294,12 @@ ROTULOS_PROPOSTA = ("Pode ser", "Quero outro horário")
 
 
 async def _enviar_proposta(
-    numero: str, mensagem: dict, opcao: int | None, janela_aberta: bool, aproximado: bool = False
+    numero: str,
+    mensagem: dict,
+    opcao: int | None,
+    janela_aberta: bool,
+    aproximado: bool = False,
+    reescolha: bool = False,
 ) -> tuple[dict, str, str]:
     """Manda uma proposta. Devolve (resposta da Meta, texto, tipo para o histórico).
 
@@ -287,7 +309,8 @@ async def _enviar_proposta(
     Se a mensagem com botões for recusada, vai o template."""
     if janela_aberta:
         texto = texto_da_proposta(
-            mensagem["variaveis"], opcao, saudacao=False, aproximado=aproximado)
+            mensagem["variaveis"], opcao, saudacao=False, aproximado=aproximado,
+            reescolha=reescolha)
         botoes = list(zip(mensagem.get("botoes") or [], ROTULOS_PROPOSTA))
         if len(botoes) == len(ROTULOS_PROPOSTA):
             try:
@@ -585,7 +608,7 @@ MOTIVO_REFEITO = "Cancelado pela equipe, que refez a escolha pelo painel (não f
 
 # --- 2. Proposta ao paciente -------------------------------------------------
 
-async def propor_ao_paciente(db: AsyncSession, enc: dict) -> bool:
+async def propor_ao_paciente(db: AsyncSession, enc: dict, reescolha: bool = False) -> bool:
     """Depois da reserva: manda a proposta de horário ao paciente. Devolve se saiu.
 
     Fora da janela de 24h vai o template, com "Olá, Fulano!"; dentro, mensagem
@@ -623,7 +646,7 @@ async def propor_ao_paciente(db: AsyncSession, enc: dict) -> bool:
             aproximado = horario_aproximado(criterios, alt.get("dia_semana"), alt.get("hora_inicio"))
         try:
             resposta, texto, tipo = await _enviar_proposta(
-                numero, mensagem, opcao if duas else None, janela, aproximado)
+                numero, mensagem, opcao if duas else None, janela, aproximado, reescolha)
         except whatsapp_client.WhatsAppError as exc:
             logger.error("Proposta do encaminhamento %s não saiu: %s", enc.get("id"), exc)
             if mensagem is principal:
