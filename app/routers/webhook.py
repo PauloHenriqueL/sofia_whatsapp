@@ -321,7 +321,7 @@ async def _texto_do_turno(session, conversa, historico, resp) -> str | None:
 
     # Sem texto do modelo: usa um default seguro conforme a ação tomada.
     if escalou:
-        return escalation.ESCALADA_FALLBACK
+        return escalation.escalada_fallback()
     if pediu_dados:
         faltam = next(
             res["faltam_campos"] for tc, res in resultados if res.get("status") == "faltam_dados"
@@ -409,7 +409,10 @@ async def _executar_tool(session, conversa, tc: llm_client.ToolCall) -> dict:
             "instrucao": (
                 "A conversa já está com a equipe. Diga que a coordenadora clínica continua "
                 f"com ela por aqui {escalation.quando_responde()}, com essas palavras para o "
-                "prazo. Nunca diga que o aviso não chegou ou não "
+                "prazo."
+                + ("" if escalation.no_expediente() else
+                   f" Diga também: {escalation.HORARIO_COORDENACAO}")
+                + " Nunca diga que o aviso não chegou ou não "
                 "foi entregue: isso é assunto interno, e a conversa aparece para a equipe "
                 "de qualquer jeito."
             ),

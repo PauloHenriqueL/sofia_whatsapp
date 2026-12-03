@@ -457,7 +457,7 @@ class TestProcessarPayload:
             await _rodar(_payload_texto(numero="5531900001111", texto="??", msg_id="w.f3"))
 
         textos = [c.args[1] for c in mock_enviar.await_args_list]
-        assert textos == [escalation.ESCALADA_FALLBACK, escalation.AVISO_EM_ATENDIMENTO]
+        assert textos == [escalation.escalada_fallback(), escalation.AVISO_EM_ATENDIMENTO]
         assert webhook_module.FALLBACK_RESPOSTA not in textos
         mock_alerta.assert_awaited_once()
 
@@ -487,7 +487,7 @@ class TestProcessarPayload:
             await _rodar(_payload_texto(texto="oi"))
 
         _, texto = mock_enviar.await_args.args
-        assert texto == escalation.ESCALADA_FALLBACK
+        assert texto == escalation.escalada_fallback()
 
     @pytest.mark.asyncio
     async def test_modo_humano_avisa_uma_vez_e_depois_cala(self, db_em_memoria):

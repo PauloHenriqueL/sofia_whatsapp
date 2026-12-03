@@ -187,7 +187,7 @@ class TestUmaVezSo:
         assert escalada.motivo == "gratuidade"
         assert "sem renda" in escalada.contexto
         alerta.assert_awaited_once()
-        assert texto == f"Obrigada, Maria!\n\n{escalation.AVISO_PASSEI}"
+        assert texto == f"Obrigada, Maria!\n\n{escalation.aviso_passei()}"
         assert escalation.escalada_pendente(conversa) is None
 
     @pytest.mark.asyncio

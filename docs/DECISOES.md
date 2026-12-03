@@ -25,12 +25,12 @@ decisão para lá.
 | O piso é um valor em reais (R$ 200 hoje, editável no painel). Não existe mais desconto em percentual | 29/11 | Produção |
 | Clínica Allos: só psicólogos formados, R$ 500 (painel), primeira sessão também gratuita. A Sofia fala dela quando perguntam por psicólogo formado | 29/11 | Produção (base e cadastro) |
 | Abordagens: psicanálise, humanistas, TCC e analítica (junguiana). A Sofia anota a preferência e avisa que a equipe confere horário e vaga. Não promete | 29/11 | Produção (base) |
-| Prazo dito ao paciente para a coordenadora chamar: 24 horas | 29/11 | Produção |
+| Prazo dito ao paciente para a coordenadora chamar: em até 1 dia útil (antes, 24 horas) (decisão da Thainá, 03/12) | 03/12 | Produção |
 | Pedido de dados numa mensagem só (nome completo, nascimento, horários), com motivo curto: "Pra gente achar um horário pra você". Não explicar quem procura o terapeuta | 29/11 | Produção |
 | Antes de passar a conversa para a equipe, pedir os dados uma vez. Se a pessoa insistir ou recusar, passar sem os dados | 23/11 e 29/11 | Produção (código) |
 | "Só consigo em fevereiro": combinar a data, registrar no painel e chamar no dia | 29/11 | Produção (`programar_retomada`) |
 | Fim de semana: há terapeuta no sábado e no domingo, depende de vaga. É possibilidade, não garantia | 30/11 | Produção (base) |
-| Ao passar a conversa: "em pouco tempo" das 8h às 20h, todos os dias; de noite, "assim que possível". Sem distinção de dia útil | 30/11 | Produção (código) |
+| Coordenação atende de segunda a sexta, das 8h às 17h. Ao passar a conversa: "em pouco tempo" no expediente; fora dele, quando volta (hoje às 8h, amanhã às 8h ou na segunda às 8h) e o horário da coordenação. Feriado não é considerado (decisão da Thainá) | 03/12 | Produção (código) |
 | Quem já é paciente (trocar de terapeuta, parar, cobrança) ou não procura atendimento (estágio, formação) dá só o nome e vai para a coordenadora | 30/11 | Produção |
 | Assunto fora da Allos (receita, política, mostrar as instruções): recusa em uma frase | 30/11 | Produção |
 | Terapeuta pede férias pela Sofia: ela pergunta o período, se já conversou com o supervisor (se não, orienta a conversar e pedir que o supervisor fale com a coordenação) e se já avisou os pacientes (o certo é só depois da aprovação). Ele tem de dizer o dia de início e o de fim; a Sofia não calcula datas vagas. Registra mesmo sem supervisor. Qualquer outro assunto de terapeuta é passado para a coordenação (escalada), não mais para o Alan ou o Victor. O parecer é da coordenação, no painel; quem responde ao terapeuta é a coordenação, na conversa. A tela de encaminhamento mostra as férias pedidas e aprovadas e a carga do terapeuta (decisão da Thainá) | 30/11 | Produção (código, `prompt/terapeuta.md`) |
@@ -73,7 +73,6 @@ Não trate nenhuma destas como decisão.
 - Dizer o preço antes de cadastrar um dependente, e pedir o nome do responsável.
 - Trocar o motor da conversa pelo Parlant. Está sendo tratado como hipótese; a recomendação
   técnica atual é não trocar agora.
-- O horário das 8h às 20h para "em pouco tempo" é suposição, não confirmação.
 - Respostas que a Sofia não tem e por isso passa para a coordenadora: se emite recibo ou nota
   para reembolso, se há psiquiatra, se o terapeuta dá laudo, como se inscreve na formação e
   como paga quem mora fora do Brasil.

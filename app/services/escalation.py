@@ -19,25 +19,47 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-# Texto de acolhimento usado quando o LLM escala mas não gera uma fala própria.
-# Alinhado ao briefing (seção System prompt): sem travessões, acolhedor.
-ESCALADA_FALLBACK = (
-    "Vou chamar a nossa coordenadora clínica pra continuar daqui contigo. "
-    "Ela te responde em pouco tempo."
-)
+# Horário da coordenação (Thainá, 03/12/2026): segunda a sexta, das 8h às 17h,
+# em Brasília. Substitui o "todos os dias, 8h às 20h" de 30/11, que era
+# suposição. Feriado não é considerado.
+HORA_ABRE, HORA_FECHA = 8, 17
+HORARIO_COORDENACAO = "A coordenação atende de segunda a sexta, das 8h às 17h."
 
-# De noite, "em pouco tempo" é promessa falsa: no teste de 29/11/2026 a Sofia
-# disse isso às 22h. Vale para todos os dias: a equipe atende também no fim de
-# semana (decisão do Victor, 29/11), então não há distinção de dia útil.
-HORA_ABRE, HORA_FECHA = 8, 20
+
+def no_expediente(agora: datetime | None = None) -> bool:
+    local = (agora or datetime.now(timezone.utc)).astimezone(ZoneInfo("America/Sao_Paulo"))
+    return local.weekday() < 5 and HORA_ABRE <= local.hour < HORA_FECHA
 
 
 def quando_responde(agora: datetime | None = None) -> str:
-    """O prazo honesto para dizer a quem acabou de ser passado para a equipe."""
+    """O prazo honesto para dizer a quem acabou de ser passado para a equipe.
+
+    No expediente, "em pouco tempo". Fora dele, quando a coordenação volta:
+    hoje cedo, amanhã, ou na segunda (depois das 17h de sexta e no fim de semana).
+    """
     local = (agora or datetime.now(timezone.utc)).astimezone(ZoneInfo("America/Sao_Paulo"))
-    if HORA_ABRE <= local.hour < HORA_FECHA:
+    dia = local.weekday()
+    if no_expediente(agora):
         return "em pouco tempo"
-    return "assim que possível"
+    if dia < 5 and local.hour < HORA_ABRE:
+        return f"hoje, a partir das {HORA_ABRE}h"
+    if dia < 4:
+        return f"amanhã, a partir das {HORA_ABRE}h"
+    return f"na segunda-feira, a partir das {HORA_ABRE}h"
+
+
+def _com_horario(frase: str, agora: datetime | None) -> str:
+    """Fora do expediente, a frase vem com o horário da coordenação."""
+    return frase if no_expediente(agora) else f"{frase} {HORARIO_COORDENACAO}"
+
+
+def escalada_fallback(agora: datetime | None = None) -> str:
+    """Quando a conversa passa para a equipe sem fala própria do modelo."""
+    return _com_horario(
+        "Vou chamar a nossa coordenadora clínica pra continuar daqui contigo. "
+        f"Ela te responde {quando_responde(agora)}.",
+        agora,
+    )
 
 
 # Resposta a quem escreve DEPOIS de a conversa já ter sido escalada. Sai uma vez
@@ -189,10 +211,12 @@ NOTA_ESCALADA_PENDENTE = (
     "horarios_disponiveis), mesmo que ela não tenha mandado nada, e avise que "
     "passou a conversa. Não peça os dados de novo."
 )
-AVISO_PASSEI = (
-    "Pronto, passei a conversa pra nossa coordenadora clínica. "
-    "Ela te responde por aqui mesmo, em pouco tempo."
-)
+def aviso_passei(agora: datetime | None = None) -> str:
+    return _com_horario(
+        "Pronto, passei a conversa pra nossa coordenadora clínica. "
+        f"Ela te responde por aqui mesmo, {quando_responde(agora)}.",
+        agora,
+    )
 
 
 def _texto(valor) -> str:
@@ -305,9 +329,9 @@ async def cumprir_pendente(
     await alertar_thaina(session, conversa, motivo)
     logger.info("Conversa %s: escalada pendente cumprida pelo código (motivo=%s)", conversa.id, motivo)
     if not _texto(texto):
-        return ESCALADA_FALLBACK
+        return escalada_fallback()
     if promessa_de_acionar(texto) is None:
-        return f"{texto.strip()}\n\n{AVISO_PASSEI}"
+        return f"{texto.strip()}\n\n{aviso_passei()}"
     return texto
 
 
@@ -577,7 +601,7 @@ async def escalar_por_falha_ia(
     )
     await session.commit()
     await alertar_thaina(session, conversa, MOTIVO_FALHA_IA)
-    return ESCALADA_FALLBACK
+    return escalada_fallback()
 
 
 async def alertar_thaina(db: AsyncSession, conversa: Conversa, motivo: str) -> bool:
