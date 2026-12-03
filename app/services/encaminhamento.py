@@ -132,9 +132,11 @@ TEXTO_TERAPEUTA_ACEITO = (
     "com a primeira sessão na sua grade ({quando}). Chame {paciente} no WhatsApp em até "
     f"{PRAZO_CONTATO_TERAPEUTA} para se apresentar e confirmar a primeira sessão."
 )
+# Pede o motivo sem dizer que é opcional (Thainá, 03/12/2026): ajuda a acertar
+# os próximos encaminhamentos. Não responder não trava nada.
 TEXTO_TERAPEUTA_RECUSOU = (
-    "Tudo bem, a equipe vai encaminhar para outra pessoa. Se quiser, responda esta "
-    "mensagem contando o motivo (é opcional)."
+    "Ok! Vamos encaminhar para outro terapeuta. Pode me contar por aqui o que impediu "
+    "você de atender? Isso ajuda a equipe a acertar nos próximos encaminhamentos."
 )
 TEXTO_MOTIVO_OBRIGADO = "Obrigado, já repassamos para a equipe."
 TEXTO_SLOT_TOMADO = (
