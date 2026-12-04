@@ -94,6 +94,9 @@ async def cadastrar_paciente(db: AsyncSession, conversa: Conversa) -> dict:
     """
     dados = _garantir_telefone(conversa, conversa.dados_coletados or {})
     conversa.dados_coletados = dados  # persiste o telefone corrigido
+    if conversa.desconto_valor:
+        # O valor menor mora na conversa, não nos dados: vai junto para a ficha.
+        dados = {**dados, hamilton_client.CHAVE_VALOR_COMBINADO: conversa.desconto_valor}
 
     client = hamilton_client.get_hamilton_client()
     try:

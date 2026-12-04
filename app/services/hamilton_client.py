@@ -121,6 +121,9 @@ def _itens_intake(dados: dict[str, Any]) -> list[str]:
     return itens
 
 
+CHAVE_VALOR_COMBINADO = "valor_combinado"
+
+
 def mapear_dados_update(dados: dict[str, Any], existente: dict) -> dict[str, Any]:
     """Payload de atualização (PATCH) quando a MESMA pessoa volta (mesmo nome).
 
@@ -137,6 +140,10 @@ def mapear_dados_update(dados: dict[str, Any], existente: dict) -> dict[str, Any
         payload["endereco"] = dados["endereco"]
     if dados.get("email"):
         payload["email"] = dados["email"]
+    # Quem volta e combinou valor menor nesta conversa: a ficha passa a dizer o
+    # valor de agora (é o que vai no aviso ao terapeuta e na cobrança).
+    if dados.get(CHAVE_VALOR_COMBINADO) and not dados.get("is_parceria"):
+        payload["vlr_sessao"] = f"{int(dados[CHAVE_VALOR_COMBINADO])}.00"
     resumo = " | ".join(_itens_intake(dados))
     if resumo:
         anterior = (existente.get("observacao") or "").strip()
@@ -171,6 +178,13 @@ def mapear_dados(dados: dict[str, Any]) -> dict[str, Any]:
     clinica_allos = not parceria and bool(dados.get("clinica_allos"))
     if clinica_allos:
         valor_origem = f"{int(config_negocio.valor('preco_clinica_allos'))}.00"
+    # Valor menor que a Sofia combinou na conversa (`CHAVE_VALOR_COMBINADO`,
+    # posto por `cadastro`). Mesma ordem de `cobranca.valor_mensal`: sem isto a
+    # ficha nascia com o preço de tabela e o aviso de encaminhamento dizia ao
+    # terapeuta um valor que não foi o combinado (Thainá, 04/12/2026).
+    combinado = dados.get(CHAVE_VALOR_COMBINADO)
+    if combinado and not parceria and not clinica_allos:
+        valor_origem = f"{int(combinado)}.00"
     # Mensalidade só faz sentido pra terapia paga (neuro é orçamento à parte, e
     # parceria não tem mensalidade nenhuma).
     if not parceria and "neuro" not in (dados.get("motivo_busca") or "").lower():
@@ -180,8 +194,9 @@ def mapear_dados(dados: dict[str, Any]) -> dict[str, Any]:
                 f"Mensalidade: R$ {preco:,} (Clínica Allos)".replace(",", ".")
             )
         elif valor_origem:
+            de_onde = "valor combinado" if combinado else "valor da origem"
             observacao.append(
-                f"Mensalidade: R$ {float(valor_origem):,.2f} (valor da origem)"
+                f"Mensalidade: R$ {float(valor_origem):,.2f} ({de_onde})"
                 .replace(",", "X").replace(".", ",").replace("X", ".")
             )
         else:

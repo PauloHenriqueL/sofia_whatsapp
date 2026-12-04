@@ -95,6 +95,51 @@ class TestCadastroNoHamilton:
         assert "CLÍNICA ALLOS" not in (payload.get("observacao") or "")
 
 
+class TestValorCombinadoNaFicha:
+    """04/12/2026: a Sofia combinou R$ 200 e o aviso ao terapeuta disse R$ 250,
+    porque a ficha nascia com o preço de tabela."""
+
+    def test_valor_combinado_vai_para_a_ficha(self):
+        payload = hamilton_client.mapear_dados(
+            {"nome_completo": "Ana", hamilton_client.CHAVE_VALOR_COMBINADO: 200})
+        assert payload["vlr_sessao"] == "200.00"
+        assert "R$ 200,00 (valor combinado)" in payload["observacao"]
+
+    def test_mesma_ordem_da_cobranca(self):
+        chave = hamilton_client.CHAVE_VALOR_COMBINADO
+        assert hamilton_client.mapear_dados(
+            {"nome_completo": "Ana", chave: 200, "vlr_sessao_origem": "180.00"})["vlr_sessao"] == "200.00"
+        assert hamilton_client.mapear_dados(
+            {"nome_completo": "Ana", chave: 200, "clinica_allos": True})["vlr_sessao"] == "500.00"
+        assert hamilton_client.mapear_dados(
+            {"nome_completo": "Ana", chave: 200, "is_parceria": True})["vlr_sessao"] == "0.00"
+
+    def test_quem_volta_tem_a_ficha_atualizada(self):
+        payload = hamilton_client.mapear_dados_update(
+            {hamilton_client.CHAVE_VALOR_COMBINADO: 200}, {})
+        assert payload["vlr_sessao"] == "200.00"
+        assert "vlr_sessao" not in hamilton_client.mapear_dados_update({"email": "a@b.c"}, {})
+
+    @pytest.mark.asyncio
+    async def test_cadastro_leva_o_desconto_da_conversa(self):
+        from unittest.mock import AsyncMock, MagicMock, patch
+
+        from app.services import cadastro
+
+        conversa = _conversa(nome_completo="Ana Lima", telefone_contato="31999990000")
+        conversa.desconto_valor = 200
+        cliente = AsyncMock()
+        cliente.buscar_paciente_por_telefone.return_value = []
+        cliente.criar_paciente.return_value = {"pk_paciente": 9}
+        db = MagicMock()
+        db.flush = AsyncMock()
+        with patch.object(hamilton_client, "get_hamilton_client", return_value=cliente):
+            await cadastro.cadastrar_paciente(db, conversa)
+        enviado = cliente.criar_paciente.await_args.args[0]
+        assert hamilton_client.mapear_dados(enviado)["vlr_sessao"] == "200.00"
+        assert hamilton_client.CHAVE_VALOR_COMBINADO not in conversa.dados_coletados
+
+
 class TestCobranca:
     def test_cobra_o_valor_da_clinica_allos(self):
         assert cobranca.valor_mensal(_conversa(clinica_allos=True)) == 500
