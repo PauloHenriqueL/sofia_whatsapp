@@ -853,8 +853,8 @@ async def responder_proposta_por_texto(
                "Pergunte, numa frase, o que não funcionou nessa proposta (o dia, o horário, outra coisa).")
         ),
         "aceite_registrado": (
-            "O aceite foi registrado e o terapeuta foi avisado. Diga que, assim que a confirmação "
-            "chegar, a pessoa recebe uma mensagem por aqui."
+            "O aceite foi registrado e o terapeuta foi avisado. Responda com este texto, sem "
+            f"falar de coordenadora: \"{TEXTO_PACIENTE_SIM}\""
         ),
         "proposta_vencida": "Essa proposta não vale mais. Diga que a equipe vai mandar uma nova em breve.",
         "opcao_descartada": (

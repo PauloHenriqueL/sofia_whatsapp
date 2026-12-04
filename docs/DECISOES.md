@@ -23,9 +23,12 @@ decisão para lá.
 | "Valor acessível", "primeira sessão gratuita" e "valor social" podem ser ditos. Conversa privada não é propaganda. **Não reabrir** a discussão do Código de Ética | 29/11 | Produção |
 | Preço: primeiro sustentar o valor cheio; depois oferecer o piso; abaixo do piso, quem analisa é a coordenadora | 29/11 | Produção (código garante o piso e a passagem) |
 | O piso é um valor em reais (R$ 200 hoje, editável no painel). Não existe mais desconto em percentual | 29/11 | Produção |
+| Menor de 18: a Sofia pede o nome completo do responsável (pai, mãe ou responsável legal), que vai para a ficha. Sem ele o cadastro segura uma vez para pedir; na segunda tentativa segue (decisão da Thainá, 04/12) | 04/12 | Produção (roteiro e código) |
+| A primeira oferta de valor menor nunca é o piso: primeiro R$ 220 ("Primeira oferta de valor menor" no painel); se ainda não couber, R$ 200. Vale para estudante e para qualquer outro (decisão da Thainá, 04/12) | 04/12 | Produção (código) |
 | Clínica Allos: só psicólogos formados, R$ 500 (painel), primeira sessão também gratuita. A Sofia fala dela quando perguntam por psicólogo formado | 29/11 | Produção (base e cadastro) |
 | Abordagens: psicanálise, humanistas, TCC e analítica (junguiana). A Sofia anota a preferência e avisa que a equipe confere horário e vaga. Não promete | 29/11 | Produção (base) |
 | Prazo dito ao paciente para a coordenadora chamar: em até 1 dia útil (antes, 24 horas) (decisão da Thainá, 03/12) | 03/12 | Produção |
+| Depois do cadastro ninguém "chama" a pessoa: a proposta (dia, horário e terapeuta) chega pela própria conversa em até 1 dia útil, e ela só responde se funciona. A Sofia não diz que a coordenadora vai entrar em contato (Alyce, decisão da Thainá, 04/12) | 04/12 | Produção (roteiro e base) |
 | Pedido de dados numa mensagem só (nome completo, nascimento, horários), com motivo curto: "Pra gente achar um horário pra você". Não explicar quem procura o terapeuta | 29/11 | Produção |
 | Antes de passar a conversa para a equipe, pedir os dados uma vez. Se a pessoa insistir ou recusar, passar sem os dados | 23/11 e 29/11 | Produção (código) |
 | "Só consigo em fevereiro": combinar a data, registrar no painel e chamar no dia | 29/11 | Produção (`programar_retomada`) |

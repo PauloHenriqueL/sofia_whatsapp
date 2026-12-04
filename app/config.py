@@ -112,6 +112,9 @@ class Settings(BaseSettings):
     # 0 desliga: toda objeção de preço vai pra coordenadora. (Até 29/11/2026 era
     # um percentual, 10%, que em produção não foi aceito nenhuma das 3 vezes.)
     preco_terapia_minimo: int = 200
+    # Primeira oferta de valor menor (Thainá, 04/12/2026): nunca começa no piso.
+    # Se ainda não cabe, a segunda oferta é o piso. 0 = oferece o piso direto.
+    preco_terapia_primeira_oferta: int = 220
     followup_horas: int = 20  # retorno automático de lead parado (Frente 2)
 
     # Database

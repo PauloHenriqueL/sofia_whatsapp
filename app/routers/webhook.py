@@ -423,6 +423,9 @@ async def _executar_tool(session, conversa, tc: llm_client.ToolCall) -> dict:
         # um telefone válido e faz busca-antes-de-criar no Hamilton).
         argumentos = _validar_modalidade(await _validar_captacao(tc.arguments))
         conversa.dados_coletados = {**(conversa.dados_coletados or {}), **argumentos}
+        falta = cadastro.falta_responsavel(conversa)
+        if falta:
+            return falta
         resultado = await cadastro.cadastrar_paciente(session, conversa)
         # Sinal deste turno, só na memória (não é coluna): o convite do ORS de
         # linha de base emenda logo depois da fala de confirmação, e só quando o
@@ -519,11 +522,15 @@ async def _autorizar_desconto(
             ),
         }
 
-    valor = piso
-    # Um desconto por conversa. Se ela já ofereceu e a pessoa recusou, insistir com
-    # o mesmo número é constrangedor, e baixar de novo é negociar sem teto.
+    # Dois degraus (Thainá, 04/12/2026): a primeira oferta nunca é o piso. Primeiro
+    # `preco_terapia_primeira_oferta` (R$ 220); se ainda não cabe, o piso. Depois
+    # disso não baixa mais: insistir é constrangedor e baixar de novo é negociar
+    # sem teto.
+    degrau = int(config_negocio.valor("preco_terapia_primeira_oferta") or 0)
+    tem_degrau = piso < degrau < mensalidade
     ja_ofereceu = conversa.desconto_oferecido_em is not None
     if not ja_ofereceu:
+        valor = degrau if tem_degrau else piso
         conversa.desconto_oferecido_em = datetime.now(timezone.utc)
         conversa.desconto_valor = valor
         conversa.desconto_motivo = (motivo or "").strip()[:500] or None
@@ -531,6 +538,38 @@ async def _autorizar_desconto(
         logger.info(
             "Valor menor autorizado (conversa=%s, de=%s, para=%s)", conversa.id, mensalidade, valor
         )
+        if valor > piso:
+            return {
+                "autorizado": True,
+                "valor_mensal": valor,
+                "valor_cheio": mensalidade,
+                "ja_oferecido_antes": False,
+                "instrucao": (
+                    f"Ofereça R$ {valor} por mês no lugar de R$ {mensalidade}. Não diga "
+                    "que existe um valor ainda menor. Se ela disser que R$ "
+                    f"{valor} ainda não cabe, chame esta ferramenta de novo."
+                ),
+            }
+    elif tem_degrau and conversa.desconto_valor == degrau:
+        # Segunda chamada: R$ 220 não coube, agora vai o piso.
+        valor = piso
+        conversa.desconto_valor = valor
+        await session.commit()
+        logger.info("Valor menor baixado ao piso (conversa=%s, para=%s)", conversa.id, valor)
+        return {
+            "autorizado": True,
+            "valor_mensal": valor,
+            "valor_cheio": mensalidade,
+            "ja_oferecido_antes": False,
+            "instrucao": (
+                f"Ofereça R$ {valor} por mês. Este é o menor valor que você pode fazer: "
+                "se ainda não couber, ou se ela pedir menos, diga que abaixo disso você "
+                "não consegue resolver por aqui, e passe a conversa pra coordenadora "
+                "clínica analisar."
+            ),
+        }
+    else:
+        valor = int(conversa.desconto_valor or piso)
 
     return {
         "autorizado": True,

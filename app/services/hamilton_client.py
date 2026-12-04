@@ -97,6 +97,8 @@ def _itens_intake(dados: dict[str, Any]) -> list[str]:
     itens = []
     if dados.get("motivo_busca"):
         itens.append(f"Motivo: {dados['motivo_busca']}")
+    if dados.get("nome_responsavel"):
+        itens.append(f"Responsável: {dados['nome_responsavel']}")
     if dados.get("preferencia_terapeuta"):
         itens.append(f"Preferência: {dados['preferencia_terapeuta']}")
     if dados.get("clinica_allos"):

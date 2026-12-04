@@ -6,7 +6,7 @@ quando a IA não coletou um número de verdade) e faz busca-antes-de-criar.
 
 import logging
 import unicodedata
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -62,6 +62,41 @@ def _garantir_telefone(conversa: Conversa, dados: dict) -> dict:
         brasileiro = hamilton_client.telefone_valido(hamilton_client.normalizar_telefone(wa_id))
         dados["telefone_contato"] = wa_id if brasileiro else hamilton_client.telefone_do_whatsapp(wa_id)
     return dados
+
+
+CHAVE_RESPONSAVEL_PEDIDO = "responsavel_pedido"
+
+
+def idade(data_nascimento: str | None, hoje: date | None = None) -> int | None:
+    """Idade em anos a partir de "AAAA-MM-DD". Ilegível: None."""
+    try:
+        nasc = date.fromisoformat(str(data_nascimento)[:10])
+    except (TypeError, ValueError):
+        return None
+    hoje = hoje or date.today()
+    return hoje.year - nasc.year - ((hoje.month, hoje.day) < (nasc.month, nasc.day))
+
+
+def falta_responsavel(conversa: Conversa, hoje: date | None = None) -> dict | None:
+    """Menor de 18 sem o nome do responsável: segura o cadastro uma vez e manda
+    pedir (Thainá, 04/12/2026). Na segunda tentativa cadastra de todo jeito:
+    quem não quis dizer não pode ficar sem atendimento por isso."""
+    dados = conversa.dados_coletados or {}
+    anos = idade(dados.get("data_nascimento"), hoje)
+    if anos is None or anos >= 18 or str(dados.get("nome_responsavel") or "").strip():
+        return None
+    if dados.get(CHAVE_RESPONSAVEL_PEDIDO):
+        return None
+    conversa.dados_coletados = {**dados, CHAVE_RESPONSAVEL_PEDIDO: True}
+    return {
+        "status": "falta_responsavel",
+        "instrucao": (
+            "O paciente é menor de idade e falta o nome completo do responsável (pai, mãe "
+            "ou responsável legal). O cadastro ainda NÃO foi feito. Peça esse nome numa "
+            "frase curta e, com a resposta, chame `cadastrar_paciente` de novo com "
+            "`nome_responsavel`. Se quem escreve é o responsável, peça o nome dele."
+        ),
+    }
 
 
 def _marcar_cadastro(conversa: Conversa, novo: bool) -> None:

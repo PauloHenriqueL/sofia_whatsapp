@@ -31,6 +31,7 @@ def _config_isolada():
     orig = dict(config_negocio._cache)
     config_negocio._cache["preco_terapia_mensal"] = 250
     config_negocio._cache["preco_terapia_minimo"] = 200
+    config_negocio._cache["preco_terapia_primeira_oferta"] = 0
     yield
     config_negocio._cache.clear()
     config_negocio._cache.update(orig)
@@ -181,3 +182,45 @@ class TestIntegracaoComODispatcher:
         # O único número que ele pode mandar é o que a PESSOA disse conseguir pagar,
         # e ele só serve para decidir se o caso vai pra coordenadora.
         assert set(props) == {"motivo", "valor_que_ela_consegue"}
+
+
+class TestDoisDegraus:
+    """Thainá, 04/12/2026: a primeira oferta nunca é o piso. R$ 220, depois R$ 200."""
+
+    @pytest.fixture(autouse=True)
+    def _degrau(self):
+        config_negocio._cache["preco_terapia_primeira_oferta"] = 220
+
+    @pytest.mark.asyncio
+    async def test_primeira_oferta_e_220_e_nao_anuncia_o_menor(self, sessao):
+        conversa = await _conversa(sessao)
+        r = await _autorizar_desconto(sessao, conversa, "estudante")
+        assert r["valor_mensal"] == 220
+        assert "200" not in r["instrucao"]
+        assert conversa.desconto_valor == 220
+
+    @pytest.mark.asyncio
+    async def test_segunda_vez_baixa_ao_piso_e_para(self, sessao):
+        conversa = await _conversa(sessao)
+        await _autorizar_desconto(sessao, conversa, "estudante")
+        r = await _autorizar_desconto(sessao, conversa, "ainda não cabe")
+        assert r["valor_mensal"] == 200
+        assert conversa.desconto_valor == 200
+        assert "menor valor" in r["instrucao"]
+        r = await _autorizar_desconto(sessao, conversa, "insistindo")
+        assert r["ja_oferecido_antes"] is True
+        assert r["valor_mensal"] == 200
+        assert conversa.desconto_valor == 200
+
+    @pytest.mark.asyncio
+    async def test_mesmo_quem_disse_que_paga_200_ouve_220_primeiro(self, sessao):
+        conversa = await _conversa(sessao)
+        r = await _autorizar_desconto(sessao, conversa, "apertada", 200)
+        assert r["valor_mensal"] == 220
+
+    @pytest.mark.asyncio
+    async def test_degrau_fora_da_faixa_oferece_o_piso(self, sessao):
+        config_negocio._cache["preco_terapia_primeira_oferta"] = 260
+        conversa = await _conversa(sessao)
+        r = await _autorizar_desconto(sessao, conversa, "x")
+        assert r["valor_mensal"] == 200

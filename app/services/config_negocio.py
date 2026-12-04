@@ -225,6 +225,15 @@ CAMPOS: dict[str, Campo] = {
         "valores",
         prefixo="R$",
     ),
+    "preco_terapia_primeira_oferta": Campo(
+        "Primeira oferta de valor menor",
+        settings.preco_terapia_primeira_oferta,
+        "int",
+        "A Sofia nunca começa pelo menor valor: oferece este primeiro e, se ainda não "
+        "couber, baixa para o menor. <em>Em 0, ela oferece o menor direto.</em>",
+        "valores",
+        prefixo="R$",
+    ),
     # Vazia = a Sofia não oferece Pix (só o link do cartão). Não é segredo — é o
     # CNPJ que já vai na nota —, então mora aqui e não nas env vars: muda sem deploy.
     "chave_pix": Campo(

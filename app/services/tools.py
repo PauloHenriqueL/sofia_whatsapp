@@ -158,6 +158,14 @@ TOOLS = [
                             "Materlândia'). Opcional."
                         ),
                     },
+                    "nome_responsavel": {
+                        "type": "string",
+                        "description": (
+                            "Nome completo do pai, mãe ou responsável legal. Obrigatório "
+                            "quando o paciente tem menos de 18 anos (pode ser quem está "
+                            "escrevendo). Omita para maiores de idade."
+                        ),
+                    },
                     "quem_fala": {
                         "type": "string",
                         "enum": ["paciente", "acompanhante"],
@@ -278,7 +286,8 @@ TOOLS = [
                 "explícita que não tem como pagar. Você NÃO escolhe o valor: esta "
                 "ferramenta devolve quanto você pode oferecer, ou manda passar o caso "
                 "pra coordenadora. Nunca invente um valor nem prometa valor menor antes "
-                "de chamá-la. Não use quando o problema dela é a DATA (só consegue a "
+                "de chamá-la. Se ela disser que o valor oferecido ainda não cabe, chame de "
+                "novo: a ferramenta diz se há um valor menor. Não use quando o problema dela é a DATA (só consegue a "
                 "partir de tal mês): aí é `programar_retomada`. Vale só pra terapia; na "
                 "avaliação neuropsicológica quem trata valor é a diretora de neuropsicologia, na reunião."
             ),
