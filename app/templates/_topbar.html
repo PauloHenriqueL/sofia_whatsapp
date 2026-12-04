@@ -53,8 +53,13 @@
     <a class="tab {{ 'active' if aba_ativa == 'config' }}" href="/painel/config">
       <i class="bi bi-sliders"></i> Configurações
     </a>
-    <a class="tab no-fim {{ 'active' if aba_ativa == 'usuarios' }}" href="/painel/usuarios">
+    <a class="tab {{ 'active' if aba_ativa == 'usuarios' }}" href="/painel/usuarios">
       <i class="bi bi-people"></i> Usuários
+    </a>
+    {# Atalho para o Controle de Pacientes do Hamilton (Thainá, 04/12/2026). #}
+    <a class="tab no-fim" href="https://hamilton-v2.onrender.com/api/v1/controle-pacientes/"
+       target="_blank" rel="noopener" title="Abre o Hamilton em outra aba">
+      <i class="bi bi-box-arrow-up-right"></i> Hamilton
     </a>
   </div>
 </div>
@@ -85,6 +90,7 @@
       <a href="/painel/metricas"><i class="bi bi-graph-up"></i> Resultados</a>
       <a href="/painel/config"><i class="bi bi-sliders"></i> Configurações</a>
       <a href="/painel/usuarios"><i class="bi bi-people"></i> Usuários</a>
+      <a href="https://hamilton-v2.onrender.com/api/v1/controle-pacientes/" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> Hamilton</a>
       <form method="post" action="/logout">
         <button type="submit"><i class="bi bi-box-arrow-right"></i> Sair</button>
       </form>
