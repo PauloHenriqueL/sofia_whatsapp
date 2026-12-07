@@ -26,7 +26,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Conversa, Escalada, Mensagem, MensagemProgramada
@@ -587,10 +587,20 @@ async def _de_olho(db: AsyncSession, agora: datetime, hamilton) -> tuple[list, s
 
     # Cobrança em curso: a Sofia falou e a pessoa não respondeu. Não é pendência
     # (ela ainda vai mandar o lembrete sozinha), mas some da vista sem isto.
+    # O convite (janela fechada) também: até 07/12/2026 ele não aparecia aqui.
     q = select(Conversa).where(
-        Conversa.cobranca_iniciada_em.isnot(None),
-        Conversa.cobranca_encerrada_em.is_(None),
-        Conversa.cobranca_status.in_(COBRANCA_ANDANDO),
+        or_(
+            and_(
+                Conversa.cobranca_iniciada_em.isnot(None),
+                Conversa.cobranca_encerrada_em.is_(None),
+                Conversa.cobranca_status.in_(COBRANCA_ANDANDO),
+            ),
+            and_(
+                Conversa.cobranca_iniciada_em.is_(None),
+                Conversa.cobranca_status == cobranca_mod.CONVITE,
+                Conversa.cobranca_resolvida_em.is_(None),
+            ),
+        ),
         Conversa.arquivada_em.is_(None),
     )
     for c in (await db.execute(q)).scalars().all():
@@ -604,7 +614,7 @@ async def _de_olho(db: AsyncSession, agora: datetime, hamilton) -> tuple[list, s
                 "texto": cobranca_mod.STATUS_LABELS.get(
                     c.cobranca_status or "", "cobrança em curso"
                 ),
-                "quando": c.cobranca_iniciada_em,
+                "quando": c.cobranca_iniciada_em or cobranca_mod.convite_enviado_em(c),
             }
         )
 

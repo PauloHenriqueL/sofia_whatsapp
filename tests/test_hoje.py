@@ -202,6 +202,35 @@ class TestTiposDePendencia:
         assert [d["tipo"] for d in dados["de_olho"]] == ["cobranca_sem_resposta"]
         assert dados["pendencias"] == []
 
+    @pytest.mark.asyncio
+    async def test_convite_da_cobranca_cai_no_de_olho(self, ambiente):
+        """07/12/2026: o convite (janela fechada) sumia da tela até a pessoa
+        responder. Agora aparece no "de olho", com a data em que saiu."""
+        from app.services import cobranca
+
+        _, maker = ambiente
+        enviado = datetime.now(timezone.utc) - timedelta(days=2)
+        await _conversa(
+            maker,
+            "5531900000025",
+            cobranca_status=cobranca.CONVITE,
+            dados_coletados={"nome_completo": "Ana", cobranca.CHAVE_CONVITE: enviado.isoformat()},
+        )
+        # Resolvido pela coordenação: não precisa ficar de olho.
+        await _conversa(
+            maker,
+            "5531900000026",
+            cobranca_status=cobranca.CONVITE,
+            cobranca_resolvida_em=datetime.now(timezone.utc),
+        )
+        async with maker() as s:
+            dados = await hoje.montar_hoje(s, hamilton=_hamilton_vazio())
+        [item] = dados["de_olho"]
+        assert item["tipo"] == "cobranca_sem_resposta"
+        assert item["numero"] == "5531900000025"
+        assert item["quando"] == enviado
+        assert dados["pendencias"] == []
+
 
 class TestHamiltonForaNaoDerruba:
     @pytest.mark.asyncio

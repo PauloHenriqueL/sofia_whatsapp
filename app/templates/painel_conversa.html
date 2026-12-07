@@ -261,7 +261,7 @@
         </dd>
       </div>
       <div class="data-row">
-        <dt>A Sofia cobrou</dt>
+        <dt>{{ 'Convite enviado' if conversa.cobranca_status == 'convite_sem_resposta' else 'A Sofia cobrou' }}</dt>
         <dd>{{ conversa.cobranca_iniciada_em | data }} ({{ conversa.cobranca_iniciada_em | desde }})</dd>
       </div>
       {% if conversa.cobranca_lembrete_em %}
@@ -281,6 +281,12 @@
     <p class="muted" style="font-size:12px; margin:8px 0 0">
       A mensagem não saiu porque passaram mais de 24h desde a última mensagem do
       paciente (limite do WhatsApp). <strong>Precisa de contato manual.</strong>
+    </p>
+    {% elif conversa.cobranca_status == 'convite_sem_resposta' %}
+    <p class="muted" style="font-size:12px; margin:8px 0 0">
+      A pessoa não respondeu ao convite nem ao lembrete, então a Sofia não chegou a
+      falar da mensalidade. Três dias depois do encerramento ela aparece na tela Hoje,
+      no card "Sem pagamento depois da 1ª sessão".
     </p>
     {% endif %}
   </div>

@@ -35,6 +35,14 @@ com a janela aberta. Mensagem que não sai, de um jeito ou de outro, **não some
 marca `cobranca_status='sem_janela'` e aparece na fila "Pronto pra cobrança" do
 /painel/acompanhamento. Vale pro lembrete também.
 
+**O convite também tem relógio** (Thainá, 07/12/2026). Até ali o convite sem
+resposta não tinha prazo: a pessoa ficava parada em "Pronto pra cobrança", sem
+lembrete, fora da tela Hoje e fora do card "Sem pagamento" — a mensalidade
+nunca era cobrada e ninguém era avisado. Agora segue o ritmo da cobrança: um
+lembrete (o mesmo convite, porque a janela continua fechada) e, sem resposta,
+encerra como `convite_sem_resposta`, que entra no card "Sem pagamento" como
+qualquer cobrança que não fechou. Ver `_acompanhar_convites`.
+
 **Quem chama a rodada** é o cron dos lembretes dos terapeutas, de 30 em 30
 minutos (`/tasks/lembretes-terapeutas`), com prazo, porque o `/tasks/cobrancas`
 nunca foi agendado no painel externo e a cobrança nunca rodou até 30/11/2026.
@@ -50,7 +58,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Conversa
@@ -92,11 +100,21 @@ STATUS_LABELS = {
     "erro_link": "Falha ao gerar o link de pagamento",
     "assumida": "Interrompida — a Thainá assumiu a conversa",
     "convite": "Convite enviado: a cobrança começa quando a pessoa responder",
+    "convite_sem_resposta": "Não respondeu ao convite nem ao lembrete: a mensalidade não chegou a ser cobrada",
 }
 
 # Janela fechada: a Sofia mandou o convite e espera a resposta para cobrar.
 CONVITE = "convite"
-CHAVE_CONVITE = "cobranca_convite_em"  # em `dados_coletados`, só para consulta
+CONVITE_SEM_RESPOSTA = "convite_sem_resposta"
+# Em `dados_coletados`: quando o convite saiu e quando saiu o lembrete dele. É
+# deles que o relógio do convite conta (a cobrança em si ainda não começou, então
+# `cobranca_iniciada_em` e `cobranca_lembrete_em` continuam vazios).
+CHAVE_CONVITE = "cobranca_convite_em"
+CHAVE_CONVITE_LEMBRETE = "cobranca_convite_lembrete_em"
+# Depois do lembrete do convite, um dia inteiro para responder. No caminho
+# normal (lembrete em `cobranca_lembrete_horas`, 20h) dá as mesmas 44h da
+# cobrança.
+HORAS_PRAZO_APOS_LEMBRETE = 24
 
 # Abordagem nova (convite ou cobrança) só de dia, como o "em pouco tempo" da
 # escalada (escalation.HORA_ABRE/HORA_FECHA). O cron roda de madrugada também.
@@ -136,6 +154,21 @@ def ja_abordada(conversa: Conversa) -> bool:
 def convite_pendente(conversa: Conversa) -> bool:
     """A Sofia mandou o convite (janela fechada) e espera a resposta para cobrar."""
     return conversa.cobranca_status == CONVITE and conversa.cobranca_iniciada_em is None
+
+
+def _data_em_dados(conversa: Conversa, chave: str) -> datetime | None:
+    valor = (conversa.dados_coletados or {}).get(chave)
+    if not valor:
+        return None
+    try:
+        return _aware(datetime.fromisoformat(str(valor)))
+    except ValueError:
+        return None
+
+
+def convite_enviado_em(conversa: Conversa) -> datetime | None:
+    """Quando saiu o convite da cobrança (None se não houve ou se a data é ilegível)."""
+    return _data_em_dados(conversa, CHAVE_CONVITE)
 
 
 def e_parceria(conversa: Conversa) -> bool:
@@ -271,14 +304,9 @@ def _marcar_sem_janela(conversa: Conversa, agora: datetime) -> None:
     conversa.cobranca_status = "sem_janela"
 
 
-async def _convidar(db: AsyncSession, conversa: Conversa, agora: datetime) -> bool:
-    """Janela fechada: manda o convite aprovado e espera a pessoa responder.
-
-    Não cria link nem fala de dinheiro: o convite é o template de início de
-    contato, com o primeiro nome. A cobrança de verdade sai na resposta
-    (`comecar_pela_resposta`). Sem template configurado, ou com o envio
-    recusado, o caso vai para a fila da Thainá como antes (`sem_janela`).
-    """
+async def _mandar_convite(db: AsyncSession, conversa: Conversa) -> bool:
+    """Manda o template de início de contato, com o primeiro nome, e o grava no
+    histórico. Não faz commit. Devolve se saiu."""
     from app.services import inicio_contato
 
     template = inicio_contato.template_configurado()
@@ -289,8 +317,6 @@ async def _convidar(db: AsyncSession, conversa: Conversa, agora: datetime) -> bo
         resposta = await whatsapp_client.enviar_template(conversa.numero_whatsapp, template, [nome])
     except whatsapp_client.WhatsAppError as exc:
         logger.error("Convite da cobrança da conversa %s não saiu: %s", conversa.id, exc)
-        _marcar_sem_janela(conversa, agora)
-        await db.commit()
         return False
     await conversation.registrar_mensagem_enviada(
         db,
@@ -300,10 +326,33 @@ async def _convidar(db: AsyncSession, conversa: Conversa, agora: datetime) -> bo
         tipo="template",
         whatsapp_message_id=whatsapp_client.id_da_resposta(resposta),
     )
+    return True
+
+
+def _com_data(conversa: Conversa, chave: str, quando: datetime) -> dict:
+    """Cópia de `dados_coletados` com a data gravada (o JSON só é salvo se a
+    coluna receber um dict novo)."""
+    return {**(conversa.dados_coletados or {}), chave: quando.isoformat()}
+
+
+def _anotar_data(conversa: Conversa, chave: str, quando: datetime) -> None:
+    conversa.dados_coletados = _com_data(conversa, chave, quando)
+
+
+async def _convidar(db: AsyncSession, conversa: Conversa, agora: datetime) -> bool:
+    """Janela fechada: manda o convite aprovado e espera a pessoa responder.
+
+    Não cria link nem fala de dinheiro: o convite é o template de início de
+    contato, com o primeiro nome. A cobrança de verdade sai na resposta
+    (`comecar_pela_resposta`). Sem template configurado, ou com o envio
+    recusado, o caso vai para a fila da Thainá como antes (`sem_janela`).
+    """
+    if not await _mandar_convite(db, conversa):
+        _marcar_sem_janela(conversa, agora)
+        await db.commit()
+        return False
     conversa.cobranca_status = CONVITE
-    dados = dict(conversa.dados_coletados or {})
-    dados[CHAVE_CONVITE] = agora.isoformat()
-    conversa.dados_coletados = dados
+    _anotar_data(conversa, CHAVE_CONVITE, agora)
     await db.commit()
     logger.info("Cobrança da conversa %s: janela fechada, convite enviado", conversa.id)
     return True
@@ -485,13 +534,21 @@ async def rodar_cobrancas(
     agora = agora or _agora()
     if not config_negocio.valor("cobranca_ativa"):
         logger.info("Cobrança desligada no painel; nada a fazer")
-        return {"enviadas": 0, "convites": 0, "lembretes": 0, "encerradas": 0}
+        return {
+            "enviadas": 0,
+            "convites": 0,
+            "lembretes": 0,
+            "encerradas": 0,
+            "lembretes_convite": 0,
+            "convites_encerrados": 0,
+        }
 
     abordagens = {"enviadas": 0, "convites": 0}
     if _no_horario(agora):
         abordagens = await _iniciar_pendentes(db, agora, prazo, prazo_ia)
     acompanhamento = await _acompanhar_em_curso(db, agora)
-    resumo = {**abordagens, **acompanhamento}
+    convites = await _acompanhar_convites(db, agora, prazo)
+    resumo = {**abordagens, **acompanhamento, **convites}
     logger.info("Cobranças: %s", resumo)
     return resumo
 
@@ -629,6 +686,125 @@ async def _mandar_lembrete(db: AsyncSession, conversa: Conversa, agora: datetime
     conversa.cobranca_lembrete_em = agora
     await db.commit()
     return True
+
+
+async def _acompanhar_convites(
+    db: AsyncSession, agora: datetime, prazo: float | None = None
+) -> dict:
+    """Lembrete único e prazo do convite mandado com a janela fechada.
+
+    Passadas `cobranca_lembrete_horas` sem resposta, a Sofia manda o convite de
+    novo (é o único texto que sai com a janela fechada), só no horário de
+    abordar. Sem resposta um dia depois do lembrete, encerra como
+    `convite_sem_resposta`: daí em diante é uma cobrança que não fechou, e em
+    `sem_pagamento.DIAS_DEPOIS` dias a pessoa aparece no card "Sem pagamento".
+
+    O prazo conta do lembrete, e não do convite, para ninguém ser encerrado sem
+    ter recebido o lembrete: nem o convite que saiu antes desta regra existir,
+    nem o que esperou a manhã para ser lembrado. Quem não deve receber lembrete
+    (resolvido, arquivado, terapeuta) encerra nas 44h do convite, sem mensagem.
+    """
+    horas_lembrete = int(config_negocio.valor("cobranca_lembrete_horas"))
+    conversas = (
+        (
+            await db.execute(
+                select(Conversa).where(
+                    Conversa.cobranca_status == CONVITE,
+                    Conversa.cobranca_iniciada_em.is_(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    lembretes = encerrados = 0
+    for conversa in conversas:
+        enviado = convite_enviado_em(conversa)
+        if enviado is None:
+            # Convite sem data (não deveria existir): o relógio começa agora.
+            await _gravar_sem_mexer_na_lista(
+                db, conversa, dados_coletados=_com_data(conversa, CHAVE_CONVITE, agora)
+            )
+            continue
+        lembrete = _data_em_dados(conversa, CHAVE_CONVITE_LEMBRETE)
+        pode_lembrar = (
+            conversa.cobranca_resolvida_em is None
+            and conversa.arquivada_em is None
+            and not conversa.eh_terapeuta
+        )
+        if lembrete is None and pode_lembrar:
+            if (
+                agora - enviado >= timedelta(hours=horas_lembrete)
+                and _no_horario(agora)
+                and not _passou(prazo)
+                and await _lembrar_convite(db, conversa, agora)
+            ):
+                lembretes += 1
+            continue
+        if lembrete is not None:
+            vence = lembrete + timedelta(hours=HORAS_PRAZO_APOS_LEMBRETE)
+        else:
+            vence = enviado + timedelta(hours=HORAS_ENCERRAMENTO)
+        if agora >= vence and await _encerrar_convite(db, conversa, enviado, agora):
+            encerrados += 1
+    return {"lembretes_convite": lembretes, "convites_encerrados": encerrados}
+
+
+async def _lembrar_convite(db: AsyncSession, conversa: Conversa, agora: datetime) -> bool:
+    """Manda o convite de novo, uma vez. A data fica gravada mesmo se o envio
+    falhar: lembrete é um só, e o prazo segue contando dele."""
+    saiu = await _mandar_convite(db, conversa)
+    if saiu:
+        _anotar_data(conversa, CHAVE_CONVITE_LEMBRETE, agora)
+        await db.commit()
+        logger.info("Cobrança da conversa %s: lembrete do convite enviado", conversa.id)
+    else:
+        await _gravar_sem_mexer_na_lista(
+            db, conversa, dados_coletados=_com_data(conversa, CHAVE_CONVITE_LEMBRETE, agora)
+        )
+    return saiu
+
+
+async def _encerrar_convite(
+    db: AsyncSession, conversa: Conversa, enviado: datetime, agora: datetime
+) -> bool:
+    """Convite sem resposta no prazo: fecha como cobrança que não fechou.
+
+    `cobranca_iniciada_em` recebe a data do convite (a Sofia abordou a pessoa,
+    e é o que impede um convite novo). O `WHERE` repete o estado esperado: se a
+    pessoa respondeu e a cobrança começou entre a leitura e aqui, nada muda.
+    """
+    resultado = await db.execute(
+        update(Conversa)
+        .where(
+            Conversa.id == conversa.id,
+            Conversa.cobranca_status == CONVITE,
+            Conversa.cobranca_iniciada_em.is_(None),
+        )
+        .values(
+            cobranca_iniciada_em=enviado,
+            cobranca_encerrada_em=agora,
+            cobranca_status=CONVITE_SEM_RESPOSTA,
+            atualizada_em=Conversa.atualizada_em,
+        )
+    )
+    await db.commit()
+    await db.refresh(conversa)
+    if resultado.rowcount:
+        logger.info("Cobrança da conversa %s: convite sem resposta, encerrado", conversa.id)
+    return bool(resultado.rowcount)
+
+
+async def _gravar_sem_mexer_na_lista(db: AsyncSession, conversa: Conversa, **valores) -> None:
+    """UPDATE explícito: pelo ORM, o `onupdate` de `atualizada_em` jogaria a
+    conversa para o topo da lista de conversas sem a pessoa ter feito nada."""
+    await db.execute(
+        update(Conversa)
+        .where(Conversa.id == conversa.id)
+        .values(**valores, atualizada_em=Conversa.atualizada_em)
+    )
+    await db.commit()
+    await db.refresh(conversa)
 
 
 # --------------------------------------------------------------------------- #

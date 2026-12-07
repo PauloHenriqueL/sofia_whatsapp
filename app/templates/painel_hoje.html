@@ -260,6 +260,9 @@
         <div class="quem">
           <div class="nome">{{ p.nome }}</div>
           <div class="meta">{{ p.terapeuta or 'terapeuta não registrado: avise à mão' }}</div>
+          {% if p.nao_cobrado %}
+          <div class="meta">Não respondeu ao convite nem ao lembrete: a Sofia não chegou a falar do valor</div>
+          {% endif %}
         </div>
         <div class="quando">{{ p.quando|desde }}</div>
         <a class="btn btn-ghost btn-sm" href="/painel/conversas/{{ p.conversa_id }}/"><i class="bi bi-chat-dots"></i> Abrir</a>

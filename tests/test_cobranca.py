@@ -407,6 +407,164 @@ class TestConviteForaDaJanela:
         mock_iniciar.assert_not_awaited()
 
 
+def _com_convite(enviado, lembrete=None, **campos):
+    dados = {"nome_completo": "Maria Silva", cobranca.CHAVE_CONVITE: enviado.isoformat()}
+    if lembrete is not None:
+        dados[cobranca.CHAVE_CONVITE_LEMBRETE] = lembrete.isoformat()
+    return {"cobranca_status": cobranca.CONVITE, "dados_coletados": dados, **campos}
+
+
+class TestConviteSemResposta:
+    """Thainá, 07/12/2026: o convite sem resposta não tinha prazo. A pessoa ficava
+    em "Pronto pra cobrança" para sempre, sem lembrete e sem chegar ao card "Sem
+    pagamento". Agora: um lembrete (o mesmo convite) e, um dia depois dele sem
+    resposta, encerra como `convite_sem_resposta`."""
+
+    @pytest.fixture(autouse=True)
+    def _config(self, monkeypatch):
+        monkeypatch.setitem(config_negocio._cache, "template_inicio_contato", "inicio_contato_allos")
+        monkeypatch.setitem(config_negocio._cache, "cobranca_lembrete_horas", 20)
+
+    @pytest.mark.asyncio
+    async def test_antes_da_hora_do_lembrete_nada_acontece(self, session):
+        conversa = await _conversa(session, **_com_convite(AGORA - timedelta(hours=5)))
+        await session.commit()
+        with _template_ok() as envio:
+            resumo = await cobranca.rodar_cobrancas(session, AGORA)
+        envio.assert_not_awaited()
+        assert resumo["lembretes_convite"] == resumo["convites_encerrados"] == 0
+        assert cobranca.convite_pendente(conversa) is True
+
+    @pytest.mark.asyncio
+    async def test_lembra_uma_vez_com_o_mesmo_convite(self, session):
+        conversa = await _conversa(session, **_com_convite(AGORA - timedelta(hours=21)))
+        await session.commit()
+        with _template_ok() as envio:
+            resumo = await cobranca.rodar_cobrancas(session, AGORA)
+            assert resumo["lembretes_convite"] == 1
+            resumo = await cobranca.rodar_cobrancas(session, AGORA + timedelta(hours=1))
+        assert resumo["lembretes_convite"] == 0
+        envio.assert_awaited_once_with("5531999998888", "inicio_contato_allos", ["Maria"])
+        # Continua sendo convite: se ela responder agora, a cobrança começa.
+        assert cobranca.convite_pendente(conversa) is True
+        assert cobranca.em_cobranca(conversa) is False
+        assert (conversa.dados_coletados or {}).get(cobranca.CHAVE_CONVITE_LEMBRETE)
+
+    @pytest.mark.asyncio
+    async def test_de_madrugada_o_lembrete_espera_a_manha(self, session):
+        madrugada = datetime(2026, 8, 8, 5, 0, tzinfo=timezone.utc)  # 2h em Brasília
+        await _conversa(session, **_com_convite(madrugada - timedelta(hours=30)))
+        await session.commit()
+        with _template_ok() as envio:
+            resumo = await cobranca.rodar_cobrancas(session, madrugada)
+        envio.assert_not_awaited()
+        assert resumo["convites_encerrados"] == 0
+
+    @pytest.mark.asyncio
+    async def test_encerra_um_dia_depois_do_lembrete_sem_mexer_na_lista(self, session):
+        enviado = AGORA - timedelta(hours=45)
+        conversa = await _conversa(
+            session, **_com_convite(enviado, lembrete=AGORA - timedelta(hours=25))
+        )
+        await session.commit()
+        await session.refresh(conversa)
+        atualizada_antes = conversa.atualizada_em
+        with _template_ok() as envio:
+            resumo = await cobranca.rodar_cobrancas(session, AGORA)
+        envio.assert_not_awaited()
+        assert resumo["convites_encerrados"] == 1
+        assert conversa.cobranca_status == cobranca.CONVITE_SEM_RESPOSTA
+        assert cobranca.STATUS_LABELS[cobranca.CONVITE_SEM_RESPOSTA]
+        assert cobranca._aware(conversa.cobranca_iniciada_em) == enviado
+        assert cobranca._aware(conversa.cobranca_encerrada_em) == AGORA
+        assert cobranca.convite_pendente(conversa) is False
+        assert cobranca.em_cobranca(conversa) is False
+        # Encerrar não é atividade da pessoa: a conversa não sobe na lista.
+        assert conversa.atualizada_em == atualizada_antes
+
+    @pytest.mark.asyncio
+    async def test_encerrado_nao_recebe_convite_novo(self, session):
+        await _conversa(
+            session,
+            **_com_convite(AGORA - timedelta(hours=45), lembrete=AGORA - timedelta(hours=25)),
+        )
+        await session.commit()
+        with patch.object(
+            hamilton_client, "get_hamilton_client", return_value=_hamilton()
+        ), patch.object(cobranca, "iniciar", AsyncMock(return_value=True)) as mock_iniciar:
+            await cobranca.rodar_cobrancas(session, AGORA)
+            await cobranca.rodar_cobrancas(session, AGORA + timedelta(hours=1))
+        mock_iniciar.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_convite_antigo_recebe_o_lembrete_antes_de_encerrar(self, session):
+        """O convite que saiu antes desta regra (dias atrás, sem lembrete) não é
+        encerrado de cara: primeiro o lembrete, depois um dia para responder."""
+        conversa = await _conversa(session, **_com_convite(AGORA - timedelta(days=3)))
+        await session.commit()
+        with _template_ok() as envio:
+            resumo = await cobranca.rodar_cobrancas(session, AGORA)
+            assert resumo["lembretes_convite"] == 1
+            assert resumo["convites_encerrados"] == 0
+            assert cobranca.convite_pendente(conversa) is True
+            resumo = await cobranca.rodar_cobrancas(session, AGORA + timedelta(hours=25))
+        assert resumo["convites_encerrados"] == 1
+        assert envio.await_count == 1
+        assert conversa.cobranca_status == cobranca.CONVITE_SEM_RESPOSTA
+
+    @pytest.mark.asyncio
+    async def test_resolvido_nao_recebe_lembrete_e_encerra_no_prazo(self, session):
+        conversa = await _conversa(
+            session,
+            **_com_convite(AGORA - timedelta(hours=45), cobranca_resolvida_em=AGORA),
+        )
+        await session.commit()
+        with _template_ok() as envio:
+            resumo = await cobranca.rodar_cobrancas(session, AGORA)
+        envio.assert_not_awaited()
+        assert resumo["convites_encerrados"] == 1
+        assert cobranca.convite_pendente(conversa) is False
+
+    @pytest.mark.asyncio
+    async def test_lembrete_que_nao_sai_nao_trava_o_prazo(self, session, monkeypatch):
+        monkeypatch.setitem(config_negocio._cache, "template_inicio_contato", "")
+        conversa = await _conversa(session, **_com_convite(AGORA - timedelta(hours=21)))
+        await session.commit()
+        resumo = await cobranca.rodar_cobrancas(session, AGORA)
+        assert resumo["lembretes_convite"] == 0
+        # Tentou uma vez; não tenta a cada rodada, e o prazo conta da tentativa.
+        assert (conversa.dados_coletados or {}).get(cobranca.CHAVE_CONVITE_LEMBRETE)
+        resumo = await cobranca.rodar_cobrancas(session, AGORA + timedelta(hours=25))
+        assert resumo["convites_encerrados"] == 1
+
+    @pytest.mark.asyncio
+    async def test_encerrado_entra_no_card_sem_pagamento(self, session):
+        from app.services import sem_pagamento
+
+        terapeuta = {"id": 7, "nome": "Fernanda Teste", "telefone": "+5531988887777"}
+        campos = _com_convite(AGORA - timedelta(hours=45), lembrete=AGORA - timedelta(hours=25))
+        campos["dados_coletados"][sem_pagamento.CHAVE_TERAPEUTA] = terapeuta
+        await _conversa(session, **campos)
+        await session.commit()
+        await cobranca.rodar_cobrancas(session, AGORA)
+
+        assert await sem_pagamento.pendentes(session, AGORA + timedelta(days=1)) == []
+        [item] = await sem_pagamento.pendentes(session, AGORA + timedelta(days=4))
+        assert item["terapeuta"] == "Fernanda Teste"
+        assert item["nao_cobrado"] is True
+
+    @pytest.mark.asyncio
+    async def test_desligada_no_painel_nao_lembra_nem_encerra(self, session):
+        config_negocio._cache["cobranca_ativa"] = False
+        conversa = await _conversa(session, **_com_convite(AGORA - timedelta(days=3)))
+        await session.commit()
+        with _template_ok() as envio:
+            resumo = await cobranca.rodar_cobrancas(session, AGORA)
+        envio.assert_not_awaited()
+        assert resumo["lembretes_convite"] == resumo["convites_encerrados"] == 0
+        assert cobranca.convite_pendente(conversa) is True
+
+
 class TestRespostaAoConviteNoWebhook:
     """O turno da resposta ao convite (`webhook._responder_turno`)."""
 

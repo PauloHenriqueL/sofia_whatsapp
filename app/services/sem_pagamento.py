@@ -42,9 +42,14 @@ PREFIXO_BOTAO = "pagpend:"
 
 # Fim de cobrança que não é pagamento nem está com alguém conferindo.
 # "comprovante" fica de fora: a coordenação ainda vai conferir o Pix.
+# "convite_sem_resposta" (07/12/2026): não respondeu ao convite nem ao lembrete.
 STATUS_SEM_PAGAMENTO = (
     "sem_resposta", "indefinido", "pix", "cartao", "enviada", "erro_link", "sem_janela",
+    "convite_sem_resposta",
 )
+# A Sofia não chegou a falar de valor com a pessoa: o card avisa, para a
+# coordenação decidir com isso à vista antes de avisar o terapeuta.
+STATUS_NAO_COBRADO = ("convite_sem_resposta",)
 
 TEXTO_DETALHE = (
     "O pagamento da primeira mensalidade de {paciente} não foi feito. Na próxima sessão, "
@@ -123,6 +128,7 @@ async def pendentes(db: AsyncSession, agora: datetime | None = None) -> list[dic
             "terapeuta": terapeuta.get("nome"),
             "stripe_ref": c.stripe_ref,
             "quando": c.cobranca_encerrada_em,
+            "nao_cobrado": c.cobranca_status in STATUS_NAO_COBRADO,
         })
     await _completar_terapeutas(db, conversas, itens)
     # Pagou no cartão depois do fim da cobrança: some do card.
