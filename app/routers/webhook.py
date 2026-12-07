@@ -912,6 +912,15 @@ async def ingerir_mensagem(mensagem: dict[str, Any]) -> None:
                 await _enviar_em_bolhas(session, conversa, numero, ANEXO_RECEBIDO)
                 return
 
+            # Toque em botão de template que ninguém acima tratou (o "Pode falar"
+            # dos convites de pesquisa, cobrança e início de contato): vale como
+            # o rótulo digitado, já gravado por `_persistir_recebida`. Sem isto a
+            # pessoa tocava no botão e ouvia "consigo ler só mensagens de texto".
+            if tipo_efetivo == "button":
+                rotulo = ((mensagem.get("button") or {}).get("text") or "").strip()
+                if rotulo:
+                    texto, tipo_efetivo = rotulo, "text"
+
             if tipo_efetivo != "text":
                 await _enviar_em_bolhas(session, conversa, numero, PEDIR_TEXTO)
                 return

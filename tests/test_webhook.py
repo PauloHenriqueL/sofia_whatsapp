@@ -596,6 +596,24 @@ class TestProcessarPayload:
         }
 
     @pytest.mark.asyncio
+    async def test_toque_em_botao_de_template_vale_como_texto(self, db_em_memoria):
+        """O "Pode falar" de um convite entra no turno como se fosse digitado."""
+        payload = self._payload_tipo("button", numero="5531955556666", msg_id="wamid.b")
+        payload["entry"][0]["changes"][0]["value"]["messages"][0]["button"] = {
+            "text": "Pode falar",
+            "payload": "Pode falar",
+        }
+        fake = _FakeLLM()
+        with patch(
+            "app.routers.webhook.whatsapp_client.enviar_texto", new_callable=AsyncMock
+        ) as mock_texto, patch("app.routers.webhook.llm_client.get_llm_client", return_value=fake):
+            await _rodar(payload)
+
+        assert fake.historicos[0][-1] == {"role": "user", "content": "Pode falar"}
+        enviados = [chamada.args[1] for chamada in mock_texto.await_args_list]
+        assert webhook_module.PEDIR_TEXTO not in enviados
+
+    @pytest.mark.asyncio
     async def test_audio_escala_para_thaina(self, db_em_memoria):
         """Áudio escala imediatamente (sem LLM): marca humano, alerta, responde."""
         with patch(
