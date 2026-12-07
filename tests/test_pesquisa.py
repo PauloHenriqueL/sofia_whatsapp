@@ -388,6 +388,24 @@ class TestRodarPesquisas:
         assert mock_iniciar.await_args.args[1].id == conversa.id
 
     @pytest.mark.asyncio
+    async def test_pede_a_fila_so_dos_pacientes_que_a_sofia_cadastrou(self, session):
+        """Ficha que já existia e conversa sem cadastro ficam fora do recorte."""
+        await _conversa(session, dados_coletados={"cadastro_novo": True})
+        await _conversa(
+            session,
+            numero_whatsapp="5531988887777",
+            paciente_hamilton_id=501,
+            dados_coletados={"cadastro_novo": False},
+        )
+        await _conversa(session, numero_whatsapp="5531977776666", paciente_hamilton_id=None)
+        await session.commit()
+        cliente = AsyncMock()
+        cliente.avaliacoes_pendentes.return_value = []
+        with patch.object(hamilton_client, "get_hamilton_client", return_value=cliente):
+            await pesquisa.rodar_pesquisas(session, AGORA, abrir_entradas=False)
+        cliente.avaliacoes_pendentes.assert_any_await(pacientes=[500])
+
+    @pytest.mark.asyncio
     async def test_aborda_mesmo_com_a_conversa_escalada(self, session):
         """Modo humano NÃO bloqueia mais a pesquisa (decisão do Paulo, Demanda D).
 

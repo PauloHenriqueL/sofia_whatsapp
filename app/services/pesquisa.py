@@ -990,7 +990,9 @@ async def rodar_pesquisas(
         resumo["entradas_criadas"] = await _abrir_entradas(db, agora)
 
     try:
-        pendentes = await hamilton_client.get_hamilton_client().avaliacoes_pendentes()
+        pendentes = await hamilton_client.get_hamilton_client().avaliacoes_pendentes(
+            pacientes=await _pacientes_da_sofia(db)
+        )
     except hamilton_client.HamiltonError as exc:
         logger.error("Não consegui buscar as avaliações pendentes: %s", exc)
         pendentes = []
@@ -1057,6 +1059,18 @@ async def rodar_pesquisas(
         resumo["encerradas"],
     )
     return resumo
+
+
+async def _pacientes_da_sofia(db: AsyncSession) -> list[int]:
+    """Ids, no Hamilton, de quem a Sofia cadastrou (ficha criada por ela).
+
+    É o recorte da fila: paciente que já tinha ficha, ou que nunca falou com a
+    Sofia, não recebe pesquisa, e a pendente dele não ocupa o teto por rodada.
+    """
+    conversas = (
+        await db.execute(select(Conversa).where(Conversa.paciente_hamilton_id.is_not(None)))
+    ).scalars()
+    return [c.paciente_hamilton_id for c in conversas if cadastro.foi_cadastro_novo(c)]
 
 
 async def _descartar_entradas_obsoletas(pendentes: list[dict]) -> list[dict]:

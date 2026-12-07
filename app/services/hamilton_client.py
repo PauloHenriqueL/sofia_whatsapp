@@ -321,17 +321,25 @@ class HamiltonClient:
             return []
         return [c for c in data if c.get("is_active", True)]
 
-    async def avaliacoes_pendentes(self, incluir_enviadas: bool = False) -> list[dict]:
+    async def avaliacoes_pendentes(
+        self, incluir_enviadas: bool = False, pacientes: list[int] | None = None
+    ) -> list[dict]:
         """Pesquisas de satisfação a conduzir (fila criada pelos gatilhos do Hamilton).
 
         Sem `incluir_enviadas`, só as que ainda não foram abordadas. Com, também
         as já enviadas — é assim que se acha quem precisa de lembrete ou de
         encerramento por prazo.
+
+        `pacientes`: só as pesquisas desses ids, com o teto do Hamilton contado
+        depois do recorte (vai por POST, a lista não cabe na URL).
         """
         rota = "/api/v1/avaliacoes/pendentes/"
         if incluir_enviadas:
             rota += "?enviadas=1"
-        resp = await self._request("GET", rota)
+        if pacientes is not None:
+            resp = await self._request("POST", rota, json={"pacientes": pacientes})
+        else:
+            resp = await self._request("GET", rota)
         if resp.status_code != 200:
             raise HamiltonError(f"Busca de avaliações pendentes falhou ({resp.status_code})")
         data = resp.json()

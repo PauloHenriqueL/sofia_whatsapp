@@ -158,3 +158,30 @@ class TestTelefoneInternacional:
         await cliente.buscar_paciente_por_telefone("+351 912 345 678")
         _, kwargs = cliente._request.await_args
         assert kwargs["params"] == {"telefone": "+351912345678"}
+
+
+class TestAvaliacoesPendentes:
+    @pytest.mark.asyncio
+    async def test_recorte_de_pacientes_vai_por_post(self):
+        import json
+
+        import httpx
+
+        pedidos = []
+
+        def hamilton(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/token/"):
+                return httpx.Response(200, json={"access": "t"})
+            pedidos.append(request)
+            return httpx.Response(200, json=[{"pk_avaliacao": 7}])
+
+        cliente = hamilton_client.HamiltonClient(
+            client=httpx.AsyncClient(transport=httpx.MockTransport(hamilton))
+        )
+        assert await cliente.avaliacoes_pendentes(pacientes=[500, 501]) == [{"pk_avaliacao": 7}]
+        assert pedidos[0].method == "POST"
+        assert pedidos[0].url.path == "/api/v1/avaliacoes/pendentes/"
+        assert json.loads(pedidos[0].content) == {"pacientes": [500, 501]}
+
+        await cliente.avaliacoes_pendentes(incluir_enviadas=True)
+        assert pedidos[1].method == "GET"
