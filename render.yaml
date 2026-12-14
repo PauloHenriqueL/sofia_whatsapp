@@ -2,9 +2,12 @@
 # As variáveis com `sync: false` são preenchidas no dashboard do Render (segredos).
 services:
   - type: web
-    name: sofia
+    name: sofia-frankfurt
     runtime: python
+    # Europa: decisão de LGPD de 14/12/2026. A região não muda depois de criado.
+    region: frankfurt
     plan: starter
+    branch: main
     buildCommand: "pip install -r requirements.txt && alembic upgrade head"
     startCommand: "uvicorn app.main:app --host 0.0.0.0 --port $PORT"
     healthCheckPath: /health
@@ -62,6 +65,16 @@ services:
       - key: HAMILTON_USERNAME
         sync: false
       - key: HAMILTON_PASSWORD
+        sync: false
+
+      # Link curto e Stripe
+      - key: LINK_CURTO_BASE
+        sync: false
+      - key: STRIPE_PRECO_MENSAL_ID
+        sync: false
+      - key: STRIPE_PUBLISHABLE_KEY
+        sync: false
+      - key: STRIPE_SECRET_KEY
         sync: false
 
       # Painel
