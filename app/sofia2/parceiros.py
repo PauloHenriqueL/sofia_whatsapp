@@ -19,8 +19,7 @@ Campos em `estado.campos_fluxo`:
 
 import hashlib
 
-from app.config import settings
-from app.services import captacao
+from app.services import captacao, config_negocio
 from app.services.hamilton_client import HamiltonError, telefone_do_whatsapp
 from app.services.revisao import _sem_acento
 from app.sofia2 import aviso_decisao, horario, marcacao_hamilton, pagamento_dados
@@ -168,7 +167,7 @@ async def registrar_vinculo(ctx: Contexto, argumentos: dict) -> Efeito:
         ctx.session, estado.conversa_id, "ferramenta", FLUXO, estado.etapa, {"parceiro": parceiro}
     )
     aviso_ia = textos()["aviso.ia"].renderizar(
-        {"link_detalhes": f"{settings.base_url}/privacidade"}
+        {"link_detalhes": config_negocio.valor("link_detalhes")}
     )
     efeito = _juntar(
         _texto(estado.campos_fluxo, "parceiros.beneficio"),

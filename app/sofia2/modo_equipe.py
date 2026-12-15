@@ -26,7 +26,7 @@ O aviso de paciente novo (`equipe.paciente_novo`) sai daqui, pedido pela marcaç
 from datetime import date, datetime, timedelta, timezone
 
 from app.models import Conversa
-from app.services import contato, conversation, escalation, ferias, inicio_contato, tools, whatsapp_client
+from app.services import config_negocio, contato, conversation, escalation, ferias, inicio_contato, tools, whatsapp_client
 from app.services.hamilton_client import HamiltonClient, HamiltonError, para_wa_id, telefone_do_whatsapp
 from app.sofia2 import acompanhamento, confirmacao, coordenadora, relogio
 from app.sofia2 import estado as est
@@ -628,7 +628,12 @@ FERRAMENTAS = {
 # Aviso de paciente novo (terapia, Etapa 11; textos 12; relógios, Aviso de paciente novo)
 
 AVISO = "_paciente_novo"  # na conversa do paciente, até o aviso sem resposta sair ou cair
-PRAZO_PACIENTE_NOVO = timedelta(hours=24)
+
+
+def prazo_paciente_novo() -> timedelta:
+    return timedelta(hours=config_negocio.valor("prazo_paciente_novo_horas"))
+
+
 _TRECHO_PAGO = " e já pagou a primeira mensalidade"
 
 
@@ -685,7 +690,7 @@ async def _avisar_terapeuta(ctx: Contexto, aviso: dict, agora: datetime) -> None
             "quem": "terapeuta",
             "terapeuta": marcacao["terapeuta_id"],
             "paciente": marcacao["paciente_id"],
-            "dat_prazo": (agora + PRAZO_PACIENTE_NOVO).isoformat(),
+            "dat_prazo": (agora + prazo_paciente_novo()).isoformat(),
         },
     )
     pendencia_id = resposta["pendencia_id"]
@@ -796,7 +801,7 @@ async def avisar_paciente_novo(ctx: Contexto, ate, agora: datetime) -> list | No
         if not aviso.get("enviado_em"):
             await _avisar_terapeuta(ctx, aviso, agora)
             return []
-        if agora < datetime.fromisoformat(aviso["enviado_em"]) + PRAZO_PACIENTE_NOVO:
+        if agora < datetime.fromisoformat(aviso["enviado_em"]) + prazo_paciente_novo():
             return None
         if not await _ainda_aberta(ctx.session, aviso):
             est.registrar_campos(ctx.estado, **{AVISO: None})

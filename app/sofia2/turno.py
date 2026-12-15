@@ -13,8 +13,7 @@ pela descoberta, sem ter pago, vai à apresentação.
 import logging
 from functools import cache
 
-from app.config import settings
-from app.services import conversation, escalation, llm_client, tools
+from app.services import config_negocio, conversation, escalation, llm_client, tools
 from app.sofia2 import (
     acompanhamento,
     aviso_decisao,
@@ -42,6 +41,7 @@ logger = logging.getLogger(__name__)
 Falas = list[tuple[str, Botoes | None]]
 
 OBJECOES = "terapia/objecoes"
+IDENTIFICACAO = "nucleo/identificacao"
 PAGAMENTO_DADOS_HORARIO = "terapia/pagamento-dados-horario"
 DA_TERAPIA = {
     "aviso": ("terapia/aviso", aviso_decisao.FERRAMENTAS_AVISO),
@@ -62,7 +62,7 @@ DA_TERAPIA = {
 
 
 def _prompts() -> dict[str, str]:
-    return carregar_prompts(f"{settings.base_url}/privacidade")
+    return carregar_prompts(config_negocio.valor("link_detalhes"))
 
 
 @cache
@@ -147,7 +147,7 @@ def _etapa(estado) -> tuple[str, dict[str, Ferramenta]] | None:
         ferramentas = identificacao_descoberta.FERRAMENTAS_IDENTIFICACAO
         if estado.campos_fluxo.get(reconhecimento.QUAL_ATENDIMENTO):
             ferramentas = {**ferramentas, "como_botao": reconhecimento.ESCOLHA}
-        return ("nucleo/identificacao", ferramentas)
+        return (IDENTIFICACAO, ferramentas)
     if estado.fluxo in OUTROS_FLUXOS:
         return OUTROS_FLUXOS[estado.fluxo].ETAPAS.get(estado.etapa)
     if estado.fluxo != "terapia":
@@ -160,6 +160,8 @@ async def _system(ctx: Contexto, prompt: str) -> str:
     system = montar_system(_prompts(), _fatos(), ctx.estado, prompt, argumentos)
     if ctx.estado.modo == "equipe":
         return f"{system}\n\n---\n\n{await modo_equipe.contexto(ctx)}"
+    if prompt == IDENTIFICACAO:
+        return f"{system}\n\n---\n\n{identificacao_descoberta.destinos_de_quem_nao_procura()}"
     return system
 
 

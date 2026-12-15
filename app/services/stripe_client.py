@@ -103,24 +103,6 @@ async def _requisicao(
     return resp.json()
 
 
-# ── Criação (gerar cobranças) ─────────────────────────────────────────────────
-
-
-async def criar_preco(dados: dict) -> dict:
-    """POST /prices — preço avulso ou recorrente (valores em CENTAVOS)."""
-    return await _requisicao("POST", "/prices", dados=dados)
-
-
-async def criar_payment_link(dados: dict) -> dict:
-    """POST /payment_links — link reutilizável de pagamento único."""
-    return await _requisicao("POST", "/payment_links", dados=dados)
-
-
-async def criar_checkout_session(dados: dict) -> dict:
-    """POST /checkout/sessions — checkout de assinatura (parcelado/terapia)."""
-    return await _requisicao("POST", "/checkout/sessions", dados=dados)
-
-
 # ── Leitura (status e listagem) ───────────────────────────────────────────────
 
 

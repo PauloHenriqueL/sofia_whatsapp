@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block titulo %}Gerar mensalidade · Sofia{% endblock %}
+{% block corpo %}
+{% include "_topbar.html" %}
+<div class="container-app" style="max-width:920px">
+  {% include "painel_sofia2_abas.html" %}
+  <p class="muted" style="margin:12px 0">A mesma cobrança que a Sofia faz na conversa: o Hamilton abre a mensalidade no Asaas (ou devolve a que já está aberta igual) e entrega o link ou o Pix.</p>
+
+  {% if erro %}
+  <div class="aviso aviso--erro"><i class="bi bi-exclamation-triangle"></i> {{ erro }}</div>
+  {% endif %}
+
+  {% if entrega %}
+  {% set texto = entrega.link or entrega.pix_copia_e_cola %}
+  <div class="aviso"><i class="bi bi-check-circle"></i> Mensalidade #{{ entrega.mensalidade }} ({{ entrega.situacao }}). Copie e mande no WhatsApp.</div>
+  <div class="card" style="padding:16px 18px; margin-bottom:18px">
+    <div class="link-gerado" style="word-break:break-all">{{ texto }}</div>
+    <button class="btn btn-primary" type="button" style="margin-top:10px"
+            onclick="navigator.clipboard.writeText(this.dataset.texto); this.textContent='Copiado'"
+            data-texto="{{ texto }}"><i class="bi bi-clipboard"></i> Copiar</button>
+    {% if entrega.pix_imagem %}
+    <div style="margin-top:12px"><img src="data:image/png;base64,{{ entrega.pix_imagem }}" alt="QR do Pix" style="max-width:220px"></div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <form class="card" style="padding:18px; max-width:560px" method="post" action="/painel/sofia2/mensalidade">
+    <div class="login-field">
+      <label for="ms-conversa">Conversa</label>
+      <select class="input" id="ms-conversa" name="conversa_id" required>
+        <option value="">Escolha</option>
+        {% for p in pacientes %}
+        <option value="{{ p.id }}" {{ 'selected' if p.id == form.get('conversa_id') }}>{{ p.rotulo }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="login-field">
+      <label for="ms-opcao">Clínica e valor</label>
+      <select class="input" id="ms-opcao" name="opcao" required>
+        {% for chave, rotulo in opcoes.items() %}
+        <option value="{{ chave }}" {{ 'selected' if chave == form.get('opcao') }}>{{ rotulo }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="login-field">
+      <label for="ms-forma">Forma de pagar</label>
+      <select class="input" id="ms-forma" name="forma" required>
+        {% for rotulo, valor in formas.items() %}
+        <option value="{{ valor }}" {{ 'selected' if valor == form.get('forma') }}>{{ rotulo }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="login-field">
+      <label for="ms-nome">Nome completo de quem paga</label>
+      <input class="input" type="text" id="ms-nome" name="nome" required value="{{ form.get('nome', '') }}">
+    </div>
+    <div class="login-field">
+      <label for="ms-cpf">CPF de quem paga</label>
+      <input class="input" type="text" id="ms-cpf" name="cpf" required inputmode="numeric" autocomplete="off">
+    </div>
+    <div class="login-field">
+      <label for="ms-cep">CEP</label>
+      <input class="input" type="text" id="ms-cep" name="cep" required inputmode="numeric" value="{{ form.get('cep', '') }}">
+    </div>
+    <button class="btn btn-primary" type="submit"><i class="bi bi-cash-coin"></i> Gerar</button>
+  </form>
+</div>
+{% endblock %}

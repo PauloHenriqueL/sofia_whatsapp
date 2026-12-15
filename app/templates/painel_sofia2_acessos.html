@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block titulo %}Acessos às conversas · Sofia{% endblock %}
+{% block corpo %}
+{% include "_topbar.html" %}
+<div class="container-app" style="max-width:920px">
+  {% include "painel_sofia2_abas.html" %}
+  <p class="muted" style="margin:12px 0">
+    Cada abertura de conversa no painel fica registrada: quem, qual e quando. Mostra as 300 mais recentes.
+    {% if conversa_id or usuario %}<a href="/painel/sofia2/acessos">Ver todas</a>{% endif %}
+  </p>
+  <div class="card" style="padding:14px 18px">
+    {% if acessos %}
+    <table class="table">
+      <thead><tr><th>Quando</th><th>Quem</th><th>Conversa</th></tr></thead>
+      <tbody>
+        {% for acesso, conversa in acessos %}
+        <tr>
+          <td>{{ acesso.em|data }}</td>
+          <td><a href="?usuario={{ acesso.usuario|urlencode }}">{{ acesso.usuario }}</a></td>
+          <td>
+            {% if conversa %}
+            <a href="/painel/conversas/{{ conversa.id }}/">{{ conversa.numero_whatsapp|telefone }}</a>
+            · <a class="muted" href="?conversa_id={{ conversa.id }}">só esta</a>
+            {% else %}<span class="muted">conversa apagada</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted">Nenhum acesso registrado.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -108,8 +108,11 @@ def _fala(nome: str, valores: dict | None = None) -> list[tuple[str, Botoes | No
     ]
 
 
-def _sem_videos(texto: str) -> str:
-    """A Allos não tem playlist: a frase dos vídeos sai sempre."""
+def com_ou_sem_videos(texto: str) -> str:
+    """A frase dos vídeos fica, com o link, só com o interruptor ligado e a playlist no painel."""
+    link = config_negocio.valor("link_playlist")
+    if config_negocio.valor("frase_videos_ativa") and link:
+        return texto.replace("{{link_playlist}}", link)
     return _FRASE_DOS_VIDEOS.sub("", texto)
 
 
@@ -127,7 +130,7 @@ def _texto(arg: Argumento, estado, vinculo_ruim: bool = False) -> str | None:
         "clinica_allos_opcao": estado.para_quem == OUTRA,
         "vinculo": vinculo_ruim,
     }.get(arg.id, False)
-    texto = _sem_videos(arg.versoes[1 if segunda and len(arg.versoes) > 1 else 0])
+    texto = com_ou_sem_videos(arg.versoes[1 if segunda and len(arg.versoes) > 1 else 0])
     cfg = config_negocio.valores()
     valores = {
         "paciente": estado.campos_fluxo.get("paciente"),
@@ -139,6 +142,16 @@ def _texto(arg: Argumento, estado, vinculo_ruim: bool = False) -> str | None:
     return _MARCADOR.sub(lambda m: str(valores[m[1].strip()]), texto)
 
 
+def _na_ordem_do_painel(argumentos: list[Argumento]) -> list[Argumento]:
+    """Os grupos na ordem do arquivo; dentro de cada um, a ordem do painel
+    (`ordem_argumentos`) e, depois, quem não está nela, na ordem do arquivo."""
+    posicao = {i: n for n, i in enumerate(config_negocio.valor("ordem_argumentos").split())}
+    grupos = list(dict.fromkeys(a.grupo for a in banco().values()))
+    return sorted(
+        argumentos, key=lambda a: (grupos.index(a.grupo), posicao.get(a.id, len(posicao)))
+    )
+
+
 def _disponiveis(estado) -> list[Argumento]:
     campos = estado.campos_fluxo
     fora = {*NUNCA_AO_MODELO, *campos.get("argumentos_usados", [])}
@@ -146,11 +159,9 @@ def _disponiveis(estado) -> list[Argumento]:
         fora.add("escolha_pelo_que_contou")
     if campos.get("_caminho_do_valor"):
         fora |= LEVAM_A_CLINICA_ALLOS
-    return [
-        a
-        for a in banco().values()
-        if a.id not in fora and _texto(a, estado) is not None
-    ]
+    return _na_ordem_do_painel(
+        [a for a in banco().values() if a.id not in fora and _texto(a, estado) is not None]
+    )
 
 
 def argumentos_disponiveis(estado) -> str:
@@ -331,7 +342,7 @@ async def como_botao(ctx: Contexto, argumentos: dict) -> Efeito:
         return Efeito(falas=_fala("retomada.quando"))
     if botao == ME_RELEMBRA:
         (texto,) = textos()["decisao.escolha"].bolhas
-        texto = _sem_videos(texto)
+        texto = com_ou_sem_videos(texto)
         return Efeito(falas=[(texto, _botoes("decisao.escolha"))])
     return Efeito(nota_ao_modelo=f"Botão {botao} não existe nesta etapa.")
 

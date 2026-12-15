@@ -16,6 +16,7 @@ from datetime import datetime, time, timedelta
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services import config_negocio
 from app.sofia2 import escolha, relogio
 from app.sofia2.efeito import Botoes, Contexto, Efeito, Ferramenta, schema
 from app.sofia2.estado import registrar_campos
@@ -37,6 +38,7 @@ QUERO_COMECAR, AGORA_NAO, NAO_PRECISO = (
     "Não preciso mais",
 )
 DESTINO_PAGAMENTO = "pagamento"
+FRASE_DA_FILA = ", mas ela costuma andar bem rápido"
 # (nome curto, idade mínima, item da bolha 2). Só os dois nacionais: sem indicação
 # regional por DDD (decisão de 15/12).
 LUGARES_NACIONAIS = (
@@ -169,9 +171,10 @@ async def conferir_vaga(
     atual = estado.campos_fluxo.get("fila")
     if not atual or atual["faixa"] != faixa:
         registrar_campos(estado, fila={"faixa": faixa, "desde": agora.isoformat()})
-    return Efeito(
-        falas=_fala("faixas.sem_vaga", botoes=_botoes(FICO_NA_FILA, SEM_FILA, FORA))
-    )
+    falas = _fala("faixas.sem_vaga", botoes=_botoes(FICO_NA_FILA, SEM_FILA, FORA))
+    if not config_negocio.valor("frase_fila_ativa"):
+        falas = [(texto.replace(FRASE_DA_FILA, ""), botoes) for texto, botoes in falas]
+    return Efeito(falas=falas)
 
 
 async def responder_verificacao(ctx: Contexto, agora: datetime | None = None) -> Efeito:

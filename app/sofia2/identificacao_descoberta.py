@@ -8,6 +8,7 @@ o nome ("a sua filha"), e o que a descoberta conta dele fica em `sobre_o_pacient
 
 from datetime import date
 
+from app.services import config_negocio
 from app.sofia2 import estado as est
 from app.sofia2.efeito import Botoes, Contexto, Efeito, Ferramenta, schema
 from app.sofia2.relogio import agora
@@ -19,6 +20,12 @@ LISTA_DE_NOTAS: Botoes = [(str(n), str(n)) for n in range(1, 11)]
 _FLUXO_DO_SERVICO = {"neuro": "neuro", "parceiro": "parceiros"}
 
 _TEXTO = {"type": "string"}
+_PEDIDOS_DE_FORA = {
+    "destino_estagio": "Estágio e formação",
+    "destino_parceria": "Parceria",
+    "destino_fornecedor": "Fornecedor",
+    "destino_imprensa": "Imprensa",
+}
 _CRITERIOS = {
     "type": "object",
     "properties": {
@@ -297,3 +304,12 @@ FERRAMENTAS_DESCOBERTA = {
         enviar_ponte,
     ),
 }
+
+
+def destinos_de_quem_nao_procura() -> str:
+    """O destino de cada pedido de quem não procura atendimento, do painel; vazio é a coordenadora."""
+    linhas = [
+        f"- {pedido}: {config_negocio.valor(chave) or 'sem destino (chame a coordenadora)'}"
+        for chave, pedido in _PEDIDOS_DE_FORA.items()
+    ]
+    return "## Destinos de quem não procura atendimento\n\n" + "\n".join(linhas)

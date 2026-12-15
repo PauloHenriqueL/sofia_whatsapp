@@ -24,9 +24,6 @@ from app.services import (
     cobranca,
     config_negocio,
     hamilton_client,
-    links,
-    pagamentos,
-    stripe_client,
     whatsapp_client,
 )
 
@@ -209,7 +206,7 @@ class TestEnvioQueFalha:
         conversa = await _conversa(session)
         await session.commit()
         with _janela(True), patch.object(
-            cobranca, "_criar_link", AsyncMock(return_value="https://x")
+            cobranca, "_link_atual", AsyncMock(return_value="https://x")
         ), patch.object(
             cobranca, "_turno", AsyncMock(return_value="Oi, sobre a mensalidade...")
         ), patch.object(
@@ -227,7 +224,7 @@ class TestEnvioQueFalha:
         conversa = await _conversa(session)
         await session.commit()
         with _janela(True), patch.object(
-            cobranca, "_criar_link", AsyncMock(return_value="https://x")
+            cobranca, "_link_atual", AsyncMock(return_value="https://x")
         ), patch.object(
             cobranca, "_turno", AsyncMock(return_value="Oi, sobre a mensalidade...")
         ), patch.object(
@@ -240,11 +237,11 @@ class TestEnvioQueFalha:
 
     @pytest.mark.asyncio
     async def test_sem_link_ainda_cobra_mas_registra_o_erro(self, session):
-        """Stripe fora do ar não cancela a cobrança: sobra o Pix."""
+        """Sem link (o Stripe fechou para gente nova): ainda cobra no Pix e vai à Thainá."""
         conversa = await _conversa(session)
         await session.commit()
         with _janela(True), patch.object(
-            cobranca, "_criar_link", AsyncMock(return_value=None)
+            cobranca, "_link_atual", AsyncMock(return_value=None)
         ), patch.object(
             cobranca, "_turno", AsyncMock(return_value="Oi, a chave Pix é...")
         ), patch.object(cobranca, "_enviar", AsyncMock(return_value=True)):
@@ -280,7 +277,7 @@ class TestConviteForaDaJanela:
         await session.commit()
         monkeypatch.setitem(config_negocio._cache, "template_inicio_contato", "inicio_contato_allos")
         with _template_ok() as envio, patch.object(
-            cobranca, "_criar_link", AsyncMock()
+            cobranca, "_link_atual", AsyncMock()
         ) as link, patch.object(cobranca, "_turno", AsyncMock()) as turno:
             ok = await cobranca.iniciar(session, conversa, AGORA)
 
@@ -324,7 +321,7 @@ class TestConviteForaDaJanela:
         with patch.object(
             hamilton_client, "get_hamilton_client", return_value=_hamilton()
         ), patch.object(
-            cobranca, "_criar_link", AsyncMock(return_value="https://x")
+            cobranca, "_link_atual", AsyncMock(return_value="https://x")
         ), patch.object(
             cobranca, "_turno", AsyncMock(return_value="Oi, Maria! Sobre a mensalidade...")
         ) as turno, patch.object(cobranca, "_enviar", AsyncMock(return_value=True)):
@@ -701,93 +698,6 @@ class TestPrompt:
         assert "50.990.346/0001-52" in prompt
         assert "https://buy.stripe.com/abc" in prompt
         assert "Maria" in prompt
-
-
-class TestAssinaturaSemProRata:
-    """A cobrança automática usa a MESMA função do painel (unificado em 08/08)."""
-
-    @pytest.mark.asyncio
-    async def test_valor_cheio_hoje_e_todo_mes(self):
-        capturado = {}
-
-        async def _fake(payload):
-            capturado.update(payload)
-            return {"url": "https://buy.stripe.com/abc", "id": "plink_1"}
-
-        with patch.object(stripe_client, "criar_payment_link", _fake), patch.object(
-            stripe_client, "obter_preco", AsyncMock(side_effect=stripe_client.StripeError("x"))
-        ):
-            resultado = await pagamentos.criar_assinatura_mensalidade(
-                nome="Maria", valor_mensal=200
-            )
-        sub = capturado["subscription_data"]
-        # Nenhum dos três: anchor e pro-rata produziriam valor de entrada diferente
-        # por paciente; trial_end faria o checkout dizer "avaliação gratuita".
-        assert "billing_cycle_anchor" not in sub
-        assert "proration_behavior" not in sub
-        assert "trial_end" not in sub
-        assert len(capturado["line_items"]) == 1
-        assert resultado["valor_entrada"] == "R$ 200,00"
-
-    @pytest.mark.asyncio
-    async def test_email_e_opcional(self):
-        """Payment Link não tem `customer_email`; o checkout pede se não vier."""
-        capturado = {}
-
-        async def _fake(payload):
-            capturado.update(payload)
-            return {"url": "https://buy.stripe.com/abc", "id": "plink_1"}
-
-        with patch.object(stripe_client, "criar_payment_link", _fake), patch.object(
-            stripe_client, "obter_preco", AsyncMock(side_effect=stripe_client.StripeError("x"))
-        ):
-            await pagamentos.criar_assinatura_mensalidade(nome="Maria", valor_mensal=200)
-        assert "customer_email" not in capturado
-
-    @pytest.mark.asyncio
-    async def test_email_invalido_ainda_e_rejeitado(self):
-        with pytest.raises(pagamentos.ErroValidacao):
-            await pagamentos.criar_assinatura_mensalidade(
-                nome="Maria", valor_mensal=200, email="não-é-email"
-            )
-
-
-class TestVinculoStripe:
-    @pytest.mark.asyncio
-    async def test_nao_sobrescreve_referencia_existente(self, session):
-        """Um paciente com neuro amarrado não pode perder a referência."""
-        conversa = await _conversa(session, stripe_ref="sub_neuro_existente")
-        await session.commit()
-        with patch.object(stripe_client, "configurado", return_value=True), patch.object(
-            pagamentos,
-            "criar_assinatura_mensalidade",
-            AsyncMock(return_value={"link": "https://x", "ref": "cs_novo"}),
-        ):
-            link = await cobranca._criar_link(session, conversa)
-        # A Sofia manda o link CURTO pro paciente, não a URL do Stripe: cobrança
-        # chegando por WhatsApp de um domínio desconhecido é formato de golpe.
-        assert link.startswith(links.base_publica() + "/")
-        assert await links.resolver(session, link.rsplit("/", 1)[-1]) == "https://x"
-        assert conversa.stripe_ref == "sub_neuro_existente"
-
-    @pytest.mark.asyncio
-    async def test_amarra_quando_nao_havia_referencia(self, session):
-        conversa = await _conversa(session)
-        await session.commit()
-        with patch.object(stripe_client, "configurado", return_value=True), patch.object(
-            pagamentos,
-            "criar_assinatura_mensalidade",
-            AsyncMock(return_value={"link": "https://x", "ref": "cs_novo"}),
-        ):
-            await cobranca._criar_link(session, conversa)
-        assert conversa.stripe_ref == "cs_novo"
-
-    @pytest.mark.asyncio
-    async def test_stripe_desligado_nao_quebra(self, session):
-        conversa = await _conversa(session)
-        await session.commit()
-        with patch.object(stripe_client, "configurado", return_value=False):
-            assert await cobranca._criar_link(session, conversa) is None
 
 
 class TestModeloForaDoArNaCobranca:

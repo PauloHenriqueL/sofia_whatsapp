@@ -1,0 +1,39 @@
+{# Estado da conversa na Sofia-2, dentro do card "Dados coletados" (`sofia2` vem de
+   `painel_sofia2.estado_na_tela`). Sem CPF e sem o que a descoberta registrou. #}
+{% set e = sofia2.estado %}
+<dl class="datas" style="margin-bottom:10px">
+  <div class="data-row"><dt>Fluxo · etapa</dt><dd>{{ e.fluxo or 'identificação' }}{% if e.etapa %} · {{ e.etapa }}{% endif %}</dd></div>
+  <div class="data-row"><dt>Modo</dt><dd>{{ e.modo }}</dd></div>
+  {% if e.nome %}<div class="data-row"><dt>Nome</dt><dd>{{ e.nome }}</dd></div>{% endif %}
+  {% if e.idade %}<div class="data-row"><dt>Idade</dt><dd>{{ e.idade }}</dd></div>{% endif %}
+  {% if e.para_quem %}<div class="data-row"><dt>Para quem</dt><dd>{{ e.para_quem }}</dd></div>{% endif %}
+  {% for rotulo, valor in sofia2.campos %}
+  <div class="data-row"><dt>{{ rotulo }}</dt><dd>{{ valor }}</dd></div>
+  {% endfor %}
+  {% if e.na_coordenadora_desde %}<div class="data-row"><dt>Com a coordenadora</dt><dd>desde {{ e.na_coordenadora_desde|data }}</dd></div>{% endif %}
+  {% if e.retomada_em %}<div class="data-row"><dt>Retomada combinada</dt><dd>{{ e.retomada_em|data }}</dd></div>{% endif %}
+  {% if e.nao_vai_seguir_em %}<div class="data-row"><dt>Disse que não vai seguir</dt><dd>{{ e.nao_vai_seguir_em|data }}</dd></div>{% endif %}
+  {% if e.ultima_mensagem_em %}<div class="data-row"><dt>Última mensagem</dt><dd>{{ e.ultima_mensagem_em|desde }}</dd></div>{% endif %}
+  {% for p in sofia2.pendencias %}
+  <div class="data-row"><dt>Pendência</dt><dd>{{ p.rotulo }} · {{ p.paciente }} ({{ p.quem }})</dd></div>
+  {% endfor %}
+</dl>
+{% if e.fluxo == 'terapia' %}
+  {% if e.campos_fluxo.get('venda_encerrada_por') == 'devolucao' %}
+  <p class="muted" style="font-size:12.5px">Devolução registrada.</p>
+  {% else %}
+  <form method="post" action="/painel/sofia2/conversas/{{ conversa.id }}/devolucao"
+        style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px"
+        onsubmit="return confirm('Registrar a devolução? A venda desta conversa se encerra.')">
+    <select class="input" name="categoria" required style="flex:1; min-width:160px">
+      <option value="">Devolução: o que a pessoa disse</option>
+      {% for chave, rotulo in sofia2.categorias.items() %}<option value="{{ chave }}">{{ rotulo }}</option>{% endfor %}
+    </select>
+    <button class="btn btn-ghost btn-sm" type="submit"><i class="bi bi-arrow-return-left"></i> Registrar devolução</button>
+  </form>
+  {% endif %}
+{% endif %}
+<div class="muted" style="font-size:12px; margin-bottom:10px">
+  <a href="/painel/sofia2/mensalidade?conversa_id={{ conversa.id }}">Gerar mensalidade (Asaas)</a>
+  · <a href="/painel/sofia2/acessos?conversa_id={{ conversa.id }}">Quem abriu esta conversa</a>
+</div>

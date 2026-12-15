@@ -23,6 +23,8 @@ from app.routers import (
     notificacoes,
     pagamentos,
     painel,
+    painel_config_sofia2,
+    painel_sofia2,
     privacidade,
     tasks,
     webhook,
@@ -125,6 +127,8 @@ app.include_router(painel.router)
 app.include_router(notificacoes.router)
 app.include_router(pagamentos.router)
 app.include_router(pagamentos.publico)
+app.include_router(painel_sofia2.router)
+app.include_router(painel_config_sofia2.router)
 app.include_router(
     links.router
 )  # /l/{slug} e /api/links/{slug} — públicas (quem abre é o paciente)

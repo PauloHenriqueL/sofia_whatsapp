@@ -48,8 +48,7 @@ minutos (`/tasks/lembretes-terapeutas`), com prazo, porque o `/tasks/cobrancas`
 nunca foi agendado no painel externo e a cobrança nunca rodou até 30/11/2026.
 Abordagem nova só das 8h às 20h.
 
-**A entrada é sempre a mensalidade cheia**, idêntica no Pix e no cartão — ver o
-porquê em `pagamentos.criar_assinatura_mensalidade`.
+**A entrada é sempre a mensalidade cheia**, idêntica no Pix e no cartão.
 """
 
 import json
@@ -70,7 +69,6 @@ from app.services import (
     hamilton_client,
     links,
     llm_client,
-    pagamentos,
     stripe_client,
     tools,
     whatsapp_client,
@@ -259,34 +257,6 @@ def montar_prompt(conversa: Conversa, link: str | None, contrato_dados: dict | N
 # --------------------------------------------------------------------------- #
 
 
-async def _criar_link(db: AsyncSession, conversa: Conversa) -> str | None:
-    """Gera a assinatura no Stripe e amarra ao paciente (`stripe_ref`).
-
-    Falha aqui não cancela a cobrança: a Sofia ainda pode oferecer o Pix, e o
-    status registra o problema pra Thainá gerar o link à mão pelo painel.
-    """
-    if not stripe_client.configurado():
-        return None
-    nome = (conversa.dados_coletados or {}).get("nome_completo") or conversa.numero_whatsapp
-    try:
-        resultado = await pagamentos.criar_assinatura_mensalidade(
-            nome=nome,
-            valor_mensal=valor_mensal(conversa),
-            # Elo com o prontuário: é por ele que a contabilidade casa a
-            # assinatura do Stripe com o paciente do Hamilton.
-            paciente_id=conversa.paciente_hamilton_id,
-        )
-    except (pagamentos.ErroValidacao, stripe_client.StripeError) as exc:
-        logger.error("Não consegui gerar o link de cobrança da conversa %s: %s", conversa.id, exc)
-        return None
-    # Só sobrescreve se ainda não houver vínculo: um paciente que já tem neuro
-    # amarrado não pode perder essa referência por causa da mensalidade.
-    if not conversa.stripe_ref:
-        conversa.stripe_ref = resultado["ref"]
-        await db.flush()
-    return await links.encurtar(db, resultado["link"], conversa.id)
-
-
 async def _janela_aberta(db: AsyncSession, conversa: Conversa, agora: datetime) -> bool:
     from app.services import inicio_contato
 
@@ -377,7 +347,10 @@ async def iniciar(
     agora = agora or _agora()
     if not await _janela_aberta(db, conversa, agora):
         return await _convidar(db, conversa, agora)
-    link = await _criar_link(db, conversa)
+    # Assinatura nova no Stripe fechou (A21) e esta cobrança não tem CPF nem CEP de quem
+    # paga, que o Hamilton/Asaas pede: só vai o link que já existir; sem ele, `erro_link`
+    # leva à Thainá, que gera a mensalidade no painel (/painel/sofia2/mensalidade).
+    link = await _link_atual(db, conversa)
     # O contrato entra na MESMA mensagem que o pagamento: são a mesma decisão pra
     # o paciente (fechar). Separar em duas etapas de 44h cada empilharia ~4 dias
     # de abordagem depois de uma única sessão. Falha aqui devolve `{}` e a

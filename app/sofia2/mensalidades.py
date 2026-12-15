@@ -20,7 +20,7 @@ from datetime import date, datetime, timedelta
 
 from app.database import async_session
 from app.models import Conversa
-from app.services import contato, conversation, whatsapp_client
+from app.services import config_negocio, contato, conversation, whatsapp_client
 from app.services.hamilton_client import HamiltonClient, HamiltonError, para_wa_id
 from app.sofia2 import estado as est
 from app.sofia2 import modo_equipe, relogio
@@ -30,7 +30,6 @@ from app.sofia2.relogio import MESES
 from app.sofia2.reconhecimento import _primeiro_nome
 from app.sofia2.textos import textos
 
-DIAS_ATE_EM_ABERTO = timedelta(days=7)
 # O guia não dá prazo a essa pendência (o pagamento a fecha); o Hamilton pede um.
 PRAZO_DA_PENDENCIA = timedelta(days=7)
 MODELO_PIX_DO_MES = "pix_do_mes"
@@ -159,7 +158,7 @@ async def rodar_do_dia(hamilton: HamiltonClient, agora: datetime | None = None) 
             return
         for cobranca in cobrancas:
             vencimento = date.fromisoformat(cobranca["vencimento"])
-            if vencimento + DIAS_ATE_EM_ABERTO <= hoje:
+            if vencimento + timedelta(days=config_negocio.valor("mensalidade_em_aberto_dias")) <= hoje:
                 origem = "em_aberto"
             elif vencimento == hoje and cobranca["forma"] == "pix_mes":
                 origem = "pix_do_mes"

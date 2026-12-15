@@ -866,10 +866,12 @@ async def pagina_conversa(
     from app.services import cobranca as cobranca_service
     from app.services import pagamentos as pagamentos_service
     from app.services import stripe_client
+    from app.routers import painel_sofia2
 
     conversa = await painel.obter_conversa(db, conversa_id)
     if conversa is None:
         raise HTTPException(status_code=404, detail="Conversa não encontrada")
+    await painel_sofia2.registrar_acesso(db, conversa_id, request.session["usuario"])
     mensagens = await painel.carregar_mensagens(db, conversa_id)
     janela_ate = await inicio_contato.janela_ate(db, conversa)
     contato_msg = contato
@@ -887,6 +889,7 @@ async def pagina_conversa(
         {
             "request": request,
             "conversa": conversa,
+            "sofia2": await painel_sofia2.estado_na_tela(db, conversa_id),
             "mensagens": mensagens,
             "escaladas": await painel.listar_escaladas(db, conversa_id),
             "de_terapeuta": conversa.eh_terapeuta,
@@ -1142,7 +1145,13 @@ async def criar_novo_contato(
 async def fragment_mensagens(
     request: Request, conversa_id: int, db: AsyncSession = Depends(get_db)
 ):
+    from app.routers import painel_sofia2
+
     conversa = await painel.obter_conversa(db, conversa_id)
+    if conversa:
+        await painel_sofia2.registrar_acesso(
+            db, conversa_id, request.session["usuario"], sem_repetir=timedelta(minutes=30)
+        )
     mensagens = await painel.carregar_mensagens(db, conversa_id)
     return templates.TemplateResponse(
         "_mensagens_fragment.html",

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block titulo %}Funil da Sofia-2 · Sofia{% endblock %}
+{% block corpo %}
+{% include "_topbar.html" %}
+<div class="container-app" style="max-width:920px">
+  {% include "painel_sofia2_abas.html" %}
+
+  <form method="get" style="display:flex; gap:8px; align-items:center; margin:12px 0">
+    <span class="muted">Passaram pela etapa nos últimos</span>
+    <select class="input" name="dias" style="width:auto" onchange="this.form.submit()">
+      {% for n in (7, 30, 90, 365) %}<option value="{{ n }}" {{ 'selected' if n == dias }}>{{ n }} dias</option>{% endfor %}
+    </select>
+  </form>
+
+  <div class="card" style="padding:14px 18px; margin-bottom:14px">
+    <h2 style="font-size:16px; margin:0 0 6px">Identificação (ainda sem fluxo)</h2>
+    <div><b>{{ identificacao[0] }}</b> agora · {{ identificacao[1] }} no período</div>
+  </div>
+
+  {% for nome, etapas in fluxos.items() %}
+  <div class="card" style="padding:14px 18px; margin-bottom:14px">
+    <h2 style="font-size:16px; margin:0 0 8px">{{ nome|capitalize }}</h2>
+    <table class="table">
+      <thead><tr><th>Etapa</th><th>Agora</th><th>Passaram no período</th></tr></thead>
+      <tbody>
+        {% for etapa_nome, agora, passaram in etapas %}
+        <tr {% if nome == fluxo and etapa_nome == etapa %}style="font-weight:600"{% endif %}>
+          <td>
+            {% if agora %}<a href="?dias={{ dias }}&fluxo={{ nome }}&etapa={{ etapa_nome }}">{{ etapa_nome or 'sem etapa' }}</a>
+            {% else %}{{ etapa_nome or 'sem etapa' }}{% endif %}
+          </td>
+          <td>{{ agora }}</td>
+          <td>{{ passaram }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endfor %}
+
+  {% if fluxo %}
+  <div class="card" style="padding:14px 18px">
+    <h2 style="font-size:16px; margin:0 0 8px">Em {{ fluxo }} · {{ etapa or 'sem etapa' }} agora</h2>
+    {% if conversas %}
+    <table class="table">
+      <thead><tr><th>Conversa</th><th>Última mensagem</th><th>Com a coordenadora</th></tr></thead>
+      <tbody>
+        {% for estado, conversa in conversas %}
+        <tr>
+          <td><a href="/painel/conversas/{{ conversa.id }}/">{{ estado.nome or (conversa.numero_whatsapp|telefone) }}</a></td>
+          <td>{{ estado.ultima_mensagem_em|desde or '—' }}</td>
+          <td>{{ estado.na_coordenadora_desde|desde if estado.na_coordenadora_desde else '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted">Nenhuma conversa nesta etapa agora.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

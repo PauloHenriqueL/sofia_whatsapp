@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block titulo %}Pendências da equipe · Sofia{% endblock %}
+{% block corpo %}
+{% include "_topbar.html" %}
+<div class="container-app" style="max-width:920px">
+  {% include "painel_sofia2_abas.html" %}
+  <p class="muted" style="margin:12px 0">A pendência sobe do terapeuta ao supervisor e à coordenação quando ninguém responde. O nível é o mais alto a que ela chegou.</p>
+  <div class="card" style="padding:14px 18px">
+    {% if pendencias %}
+    <table class="table">
+      <thead><tr><th>Pendência</th><th>Paciente</th><th>Nível</th><th>Está com</th></tr></thead>
+      <tbody>
+        {% for p in pendencias %}
+        <tr>
+          <td>
+            {{ p.rotulo }}
+            {% if p.sessao %}<div class="subtitle">sessão {{ p.sessao[:16]|replace('T', ' ') }}</div>{% endif %}
+          </td>
+          <td>
+            {% if p.conversa_id %}<a href="/painel/conversas/{{ p.conversa_id }}/">{{ p.paciente }}</a>{% else %}{{ p.paciente }}{% endif %}
+          </td>
+          <td><span class="badge {{ 'badge-escalado' if p.nivel == 'coordenacao' else 'badge-humano' if p.nivel == 'supervisor' }}">{{ p.nivel }}</span></td>
+          <td>
+            {% for quem, conversa_id in p.com %}
+            <a href="/painel/conversas/{{ conversa_id }}/">{{ quem }}</a>{{ ',' if not loop.last }}
+            {% endfor %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted">Nenhuma pendência aberta.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

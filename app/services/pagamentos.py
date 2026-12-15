@@ -1,31 +1,12 @@
-"""Links de pagamento e vínculo paciente <-> Stripe (painel da Thainá).
+"""Leitura e conciliação do Stripe (painel da Thainá).
 
-Portado do painel de pagamentos do site da Allos (guia
-`reproduzir-painel-pagamentos.md`), já com os bugs do original corrigidos:
-parcelado com `cancel_at` (senão cobraria pra sempre), metadata padronizada
-(`nome_cliente`), tipo via `metadata.tipo` e arredondamento único (round).
-
-Quatro operações:
-- **Link avulso/parcelado (neuro):** 1x vira um pagamento único; 2-6x vira uma
-  ASSINATURA mensal do valor da parcela, limitada a N cobranças pelo
-  reconciliador (o Stripe não tem parcelamento de cartão nativo no Brasil —
-  explicar ao paciente que são "N cobranças mensais", não "parcelado em N vezes").
-- **Mensalidade da terapia:** assinatura recorrente sem fim, valor cheio no ato
-  e renovação no mesmo dia todo mês — **sem pro-rata e sem dia fixo** (o porquê
-  está no bloco de decisão acima de `criar_assinatura_mensalidade`). Usada pelo
-  painel E pela cobrança automática da Sofia: se cada um cobrasse do seu jeito,
-  o mesmo paciente pagaria valores diferentes conforme quem gerou o link.
+Link e assinatura novos no Stripe fecharam (A21): a mensalidade nova sai do
+Hamilton/Asaas e a neuro é gerada pela coordenadora no Hamilton. Ficam:
 - **Reconciliador (`limitar_parcelado`):** põe o fim da linha nas assinaturas de
   parcelado que ainda não têm. Ver o bloco de decisão acima da função.
-- **Status por referência:** dado um `sub_`/`cs_`/`cus_`/`plink_`/URL do link,
-  resolve na API do Stripe em que pé está o pagamento daquele paciente.
-
-🔴 **Tudo aqui sai como Payment Link, nunca Checkout Session.** A Session tem
-duas propriedades que a tornam imprópria pra um link que vai por WhatsApp e fica
-dias parado: a URL passa de 300 caracteres (`checkout.stripe.com/c/pay/cs_...#fid...`)
-e **expira em 24h**. O Payment Link é `buy.stripe.com/<10 chars>` e não vence.
-Em troca ele é reutilizável — por isso todo link nasce com
-`restrictions.completed_sessions.limit = 1`.
+- **Listagem das assinaturas** e **status por referência:** dado um
+  `sub_`/`cs_`/`cus_`/`plink_`/URL do link, resolve na API do Stripe em que pé
+  está o pagamento daquele paciente.
 """
 
 import asyncio
@@ -41,12 +22,6 @@ __all__ = ["StripeError", "ErroValidacao"]
 
 logger = logging.getLogger(__name__)
 
-# Limites dos formulários (iguais no form HTML, senão o erro só aparece depois).
-VALOR_MIN, VALOR_MAX = 5, 5000  # link avulso/parcelado (R$)
-TERAPIA_MIN, TERAPIA_MAX = 50, 2000  # assinatura mensal (R$)
-PARCELAS_MIN, PARCELAS_MAX = 1, 6
-DESCONTO_MAX = 30  # %
-
 # Teto por rodada do reconciliador. Ele cancela assinatura de paciente real; um
 # bug meu com a conta inteira na mão vira cancelamento em massa. Passando disso,
 # a rodada para e reporta — a próxima pega o resto.
@@ -57,7 +32,6 @@ LIMITE_POR_RODADA = 20
 # margem pra fuso e pro horário em que o Stripe roda o faturamento.
 FOLGA_CANCELAMENTO = timedelta(days=1)
 
-_EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 # Status do Stripe -> rótulo em português (o usuário não deve ver `past_due`).
 STATUS_ASSINATURA = {
@@ -100,254 +74,6 @@ def fmt_centavos(centavos: int) -> str:
     inteiro, _, decimais = reais.partition(",")
     inteiro = re.sub(r"\B(?=(\d{3})+(?!\d))", ".", inteiro)
     return f"R$ {inteiro},{decimais}"
-
-
-def _validar_email(email: str) -> str:
-    email = (email or "").strip().lower()
-    if not _EMAIL_RE.match(email):
-        raise ErroValidacao("E-mail inválido.")
-    return email
-
-
-def _validar_nome(nome: str) -> str:
-    nome = (nome or "").strip()
-    if not nome:
-        raise ErroValidacao("Nome do paciente é obrigatório.")
-    return nome
-
-
-# ── Link avulso / parcelado (neuro) ───────────────────────────────────────────
-
-
-def _restricao_uso_unico() -> dict:
-    """Payment Link é reutilizável; o nosso é de um paciente só.
-
-    Sem isso, o link que a Thainá manda pro João serve pra qualquer pessoa que
-    receba a URL encaminhada assinar a mesma cobrança. `completed_sessions` conta
-    só checkout CONCLUÍDO — quem abre e desiste continua podendo voltar.
-    """
-    return {"completed_sessions": {"limit": 1}}
-
-
-def _metadata_base(nome: str, email: str, tipo: str, paciente_id: str | int | None) -> dict:
-    """Metadata comum. `paciente_id` é o elo com o prontuário do Hamilton.
-
-    O painel antigo do site gravava `paciente_id`/`terapeuta_id` e é por eles que
-    a contabilidade casa assinatura com prontuário. Como o painel da Sofia passa a
-    ser o único, ele precisa continuar gravando — o dado não é recuperável depois.
-    `terapeuta_id` não tem equivalente aqui: no cadastro pela Sofia o paciente
-    ainda é lead sem terapeuta.
-    """
-    metadata = {"nome_cliente": nome, "email_cliente": email, "tipo": tipo}
-    if paciente_id:
-        metadata["paciente_id"] = str(paciente_id)
-    return metadata
-
-
-async def criar_link_neuro(
-    nome: str,
-    email: str,
-    valor_total: float,
-    parcelas: int = 1,
-    desconto: int = 0,
-    paciente_id: str | int | None = None,
-) -> dict:
-    """Cria o link de cobrança e devolve {link, ref, resumo}.
-
-    `ref` é a referência pra vincular ao paciente: sempre o `plink_...` do
-    Payment Link (antes era a URL no 1x e o `cs_...` no parcelado).
-    """
-    nome = _validar_nome(nome)
-    email = _validar_email(email)
-    if not isinstance(valor_total, (int, float)) or not (VALOR_MIN <= valor_total <= VALOR_MAX):
-        raise ErroValidacao(f"Valor deve estar entre R$ {VALOR_MIN} e R$ {VALOR_MAX}.")
-    if not (PARCELAS_MIN <= parcelas <= PARCELAS_MAX):
-        raise ErroValidacao(f"Parcelas devem estar entre {PARCELAS_MIN} e {PARCELAS_MAX}.")
-    if not (0 <= desconto <= DESCONTO_MAX):
-        raise ErroValidacao(f"Desconto deve estar entre 0% e {DESCONTO_MAX}%.")
-
-    from app.config import settings
-
-    # O Stripe trabalha em CENTAVOS, sempre. round() aqui e no preview.
-    total_centavos = round(valor_total * (1 - desconto / 100) * 100)
-    parcela_centavos = round(total_centavos / parcelas)
-
-    metadata = _metadata_base(nome, email, "neuro", paciente_id)
-    metadata["desconto_percentual"] = str(desconto)
-
-    payload: dict = {
-        "metadata": metadata,
-        "restrictions": _restricao_uso_unico(),
-        "after_completion": {
-            "type": "redirect",
-            "redirect": {"url": f"{settings.base_url}/pagamento-sucesso"},
-        },
-    }
-
-    if parcelas == 1:
-        preco = await stripe_client.criar_preco(
-            {
-                "unit_amount": total_centavos,
-                "currency": "brl",
-                "product_data": {"name": f"Avaliação Neuropsicológica - {nome}"},
-            }
-        )
-        payload["line_items"] = [{"price": preco["id"], "quantity": 1}]
-    else:
-        # "Parcelado" = assinatura mensal do valor da parcela. O fim da linha NÃO
-        # é definido aqui: `cancel_at` não existe na criação (nem em Payment Link
-        # nem em Checkout Session — a API responde 400 `parameter_unknown`). Quem
-        # põe o limite é `limitar_parcelado`, lendo `parcelas_total` do metadata.
-        # É por isso que esse campo é obrigatório: sem ele a assinatura vira
-        # cobrança perpétua e o reconciliador não tem como adivinhar o N.
-        preco = await stripe_client.criar_preco(
-            {
-                "unit_amount": parcela_centavos,
-                "currency": "brl",
-                "recurring": {"interval": "month", "interval_count": 1},
-                "product_data": {
-                    "name": f"Neuro Avaliação Neuropsicológica - {nome} ({parcelas}x)"
-                },
-            }
-        )
-        payload["line_items"] = [{"price": preco["id"], "quantity": 1}]
-        payload["subscription_data"] = {
-            # O paciente vê "R$ 200,00 por mês" e um botão de assinar; nada na
-            # tela do Stripe diz que acaba na 5ª. Esta linha é o único lugar em
-            # que ele lê o combinado antes de autorizar. Sem data absoluta de
-            # propósito: o link é criado antes do pagamento, e o mês final
-            # depende de quando a pessoa paga.
-            "description": (
-                f"{parcelas} cobranças mensais de {fmt_centavos(parcela_centavos)} "
-                f"(total {fmt_centavos(total_centavos)}). "
-                f"Encerra automaticamente após a {parcelas}ª."
-            ),
-            "metadata": {
-                **metadata,
-                "parcelas_total": str(parcelas),
-                "valor_total_centavos": str(total_centavos),
-            },
-        }
-
-    link_obj = await stripe_client.criar_payment_link(payload)
-
-    return {
-        "link": link_obj["url"],
-        "ref": link_obj["id"],
-        "resumo": {
-            "valor_total": fmt_centavos(total_centavos),
-            "parcelas": parcelas,
-            "valor_parcela": fmt_centavos(parcela_centavos),
-            "desconto": f"{desconto}%" if desconto else "0",
-        },
-    }
-
-
-# ── Mensalidade da terapia (Sofia e painel usam ESTA) ─────────────────────────
-#
-# Assinatura mensal simples: paga o valor cheio hoje e renova no mesmo dia todo
-# mês. **Sem pro-rata e sem dia fixo.**
-#
-# Havia uma versão ancorada no dia 10 com pro-rata na entrada
-# (`billing_cycle_anchor` + `create_prorations`). Foi removida: o valor saía
-# diferente pra cada paciente — R$ 6,67 pra quem entrava dia 9 (e R$ 200 no dia
-# seguinte), R$ 206,67 pra quem entrava dia 10. Isso passava no painel, onde a
-# Thainá via o número antes de mandar; automatizado ninguém corrige. E como no Pix
-# não existe pro-rata, a Sofia teria que anunciar um valor no Pix diferente do que
-# o Stripe cobra no cartão.
-#
-# Alinhar ao dia 10 SEM pro-rata também foi descartado. As duas formas que o Stripe
-# oferece não servem:
-#   - `billing_cycle_anchor` só aceita datas dentro de UM ciclo (≤ ~31 dias num
-#     plano mensal) e, com `proration_behavior: "none"`, **não cobra nada** na
-#     entrada — a Session sai `no_payment_required`. O Stripe ainda proíbe item
-#     avulso nessa combinação.
-#   - `trial_end` + item avulso cobra certo, mas faz o checkout exibir **"avaliação
-#     gratuita"** e uma linha de R$ 0,00 na fatura. Texto não customizável, e numa
-#     cobrança de terapia é onde menos se pode confundir.
-#
-# O dia 10 continua valendo pra quem paga por **Pix** — lá é uma data que a pessoa
-# precisa lembrar. No cartão a cobrança é automática e a data não muda nada.
-
-
-async def criar_assinatura_mensalidade(
-    nome: str,
-    valor_mensal: float,
-    email: str = "",
-    agora: datetime | None = None,
-    paciente_id: str | int | None = None,
-) -> dict:
-    """Assinatura mensal da terapia: valor cheio hoje, valor cheio todo mês.
-
-    `email` é OPCIONAL de propósito. A Sofia nunca coletou e-mail (não está na tool
-    `cadastrar_paciente`), e pedir mais um dado por WhatsApp pra pré-preencher um
-    campo que o Stripe coleta de qualquer jeito só adiciona atrito. Sem e-mail, o
-    Checkout pergunta — e o que a pessoa digita lá é mais confiável que um e-mail
-    ditado numa conversa. O painel continua mandando (a Thainá tem o dado), mas
-    agora ele só vai pro metadata: Payment Link não tem `customer_email`, e o
-    pré-preenchimento não vale um link que expira em 24h.
-    """
-    nome = _validar_nome(nome)
-    email = (email or "").strip().lower()
-    if email and not _EMAIL_RE.match(email):
-        raise ErroValidacao("E-mail inválido.")
-    if not isinstance(valor_mensal, (int, float)) or not (
-        TERAPIA_MIN <= valor_mensal <= TERAPIA_MAX
-    ):
-        raise ErroValidacao(f"Valor deve estar entre R$ {TERAPIA_MIN} e R$ {TERAPIA_MAX}.")
-
-    from app.config import settings
-
-    valor_centavos = round(valor_mensal * 100)
-
-    recorrente: dict = {
-        "price_data": {
-            "currency": "brl",
-            "product_data": {"name": f"Mensalidade Terapia - {nome}"},
-            "unit_amount": valor_centavos,
-            "recurring": {"interval": "month"},
-        },
-        "quantity": 1,
-    }
-    # Reusa o preço do catálogo quando o valor bate, pros relatórios do Stripe não
-    # ficarem com um produto novo por paciente. Valor diferente (desconto, bolsa)
-    # cai no inline. Falha de leitura não bloqueia a cobrança.
-    if settings.stripe_preco_mensal_id:
-        try:
-            preco_catalogo = await stripe_client.obter_preco(settings.stripe_preco_mensal_id)
-            if preco_catalogo.get("unit_amount") == valor_centavos:
-                recorrente = {"price": settings.stripe_preco_mensal_id, "quantity": 1}
-        except StripeError:
-            logger.warning("Não li o preço do catálogo; usando preço inline")
-
-    metadata = _metadata_base(nome, email, "clinica", paciente_id)
-    link_obj = await stripe_client.criar_payment_link(
-        {
-            "line_items": [recorrente],
-            "metadata": metadata,
-            "restrictions": _restricao_uso_unico(),
-            "subscription_data": {
-                # Sem `parcelas_total`: é exatamente esse campo que o
-                # reconciliador usa pra decidir quem tem fim. A mensalidade da
-                # terapia NÃO tem, e não pode ganhar um por engano.
-                "description": (
-                    f"Mensalidade da terapia na Allos — {fmt_centavos(valor_centavos)} "
-                    f"por mês, cobrados automaticamente no mesmo dia de cada mês."
-                ),
-                "metadata": metadata,
-            },
-            "after_completion": {
-                "type": "redirect",
-                "redirect": {"url": f"{settings.base_url}/pagamento-sucesso"},
-            },
-        }
-    )
-    return {
-        "link": link_obj["url"],
-        "ref": link_obj["id"],
-        "valor_mensal": fmt_centavos(valor_centavos),
-        "valor_entrada": fmt_centavos(valor_centavos),
-    }
 
 
 # ── Reconciliador: o parcelado que precisa acabar ─────────────────────────────

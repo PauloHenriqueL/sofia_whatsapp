@@ -3,16 +3,14 @@
 A apresentação é texto fixo que termina em [Quero ver as opções]; o toque manda a
 decisão (etapa "decisao"). A escolha do aviso, tocada ou escrita, fica em
 `campos_fluxo["_escolha_aviso"]` (registro da LGPD: botão, data e hora, versão do texto
-e, quando escrita, o que a pessoa escreveu). O link da Google vem de
-`link_google_notas` nas configurações (a Allos não tem playlist: a frase dos vídeos sai); sem o link, a
-frase sai do texto (fatos 33 e 37).
+e, quando escrita, o que a pessoa escreveu). A frase do Google e a dos vídeos seguem os
+interruptores e os links do painel; sem o link, a frase sai do texto (fatos 33 e 37).
 """
 
 import hashlib
-import re
 
-from app.config import settings
 from app.services import config_negocio
+from app.sofia2 import objecoes
 from app.sofia2.efeito import Botoes, Contexto, Efeito, Ferramenta, schema
 from app.sofia2.escolha import CLINICA_ALLOS, CLINICA_ESCOLA
 from app.sofia2.estado import registrar_campos
@@ -44,7 +42,6 @@ _PARA_OUTRA = {
         ("quem vai te atender", "quem vai atender"),
     ),
 }
-_FRASE_PLAYLIST = re.compile(r"\s*Dá pra ver[^\n]*?\{\{link_playlist\}\}")
 
 
 def _botoes(nome: str) -> Botoes:
@@ -65,7 +62,7 @@ def _texto_do_aviso(estado, nome: str) -> tuple[str, Botoes]:
 
 def entrar_no_aviso(estado) -> Efeito:
     aviso_ia = textos()["aviso.ia"].renderizar(
-        {"link_detalhes": f"{settings.base_url}/privacidade"}
+        {"link_detalhes": config_negocio.valor("link_detalhes")}
     )[0]
     return Efeito(
         falas=[(aviso_ia, None), _texto_do_aviso(estado, "aviso.escolha")],
@@ -76,14 +73,15 @@ def entrar_no_aviso(estado) -> Efeito:
 def _apresentacao() -> list[tuple[str, None]]:
     bolha_1, bolha_2 = textos()["apresentacao"].bolhas
     falas = [(bolha_1, None)]
-    if link := config_negocio.valor("link_google_notas"):
+    link = config_negocio.valor("link_google_notas")
+    if config_negocio.valor("frase_google_ativa") and link:
         falas.append((bolha_2.replace("{{link_google_notas}}", link), None))
     return falas
 
 
 def _decisao() -> tuple[str, Botoes]:
     texto = textos()["decisao.escolha"].bolhas[0]
-    texto = _FRASE_PLAYLIST.sub("", texto)
+    texto = objecoes.com_ou_sem_videos(texto)
     return texto, _botoes("decisao.escolha")
 
 

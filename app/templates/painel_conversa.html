@@ -150,9 +150,11 @@
   <div class="conversa-grade">
   <aside class="conversa-lado">
   {# Terapeuta não tem triagem: os campos de paciente seriam todos "não informado". #}
-  {% if not conversa.eh_terapeuta %}
+  {% if sofia2 or not conversa.eh_terapeuta %}
   <div class="card datas-card" style="margin:14px 0; padding:16px 18px">
     <h2 style="font-size:16px; margin:0 0 10px">Dados coletados</h2>
+    {% if sofia2 %}{% include "painel_sofia2_estado.html" %}{% endif %}
+    {% if not conversa.eh_terapeuta %}
     {% if d.get('anotado_em') and not conversa.paciente_hamilton_id %}
     <p class="muted" style="font-size:12.5px; margin:-4px 0 10px">Anotado pela Sofia relendo a conversa. A pessoa ainda não confirmou, e nada foi para o Hamilton.</p>
     {% endif %}
@@ -195,6 +197,7 @@
       </div>
       {% endif %}
     </dl>
+    {% endif %}
   </div>
   {% endif %}
 
@@ -428,10 +431,8 @@
       <button class="btn btn-ghost" type="submit"><i class="bi bi-link-45deg"></i> Salvar</button>
     </form>
     <div class="muted" style="font-size:12px; margin-top:8px">
-      <a href="/painel/pagamentos/?aba=gerar&conversa_id={{ conversa.id }}&nome={{ ((conversa.dados_coletados or {}).get('nome_completo') or '') | urlencode }}">
-        Gerar link de pagamento pra este paciente
-      </a>
-      · salvar em branco desfaz o vínculo
+      Salvar em branco desfaz o vínculo. Mensalidade nova:
+      <a href="/painel/sofia2/mensalidade?conversa_id={{ conversa.id }}">gerar no Asaas</a>.
     </div>
   </div>
   {% endif %}

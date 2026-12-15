@@ -8,14 +8,13 @@ import httpx
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.config import settings
 from app.database import Base, get_db
 from app.main import app
-from app.models import Conversa, LinkCurto
-from app.services import links, pagamentos, stripe_client, usuarios
+from app.models import Conversa
+from app.services import pagamentos, stripe_client, usuarios
 from app.services.pagamentos import ErroValidacao
 from app.services.stripe_client import StripeError, _achatar
 
@@ -169,223 +168,6 @@ class TestInterpretarReferencia:
             pagamentos.interpretar_referencia(lixo)
 
 
-class TestCriarLinkNeuro:
-    @pytest.mark.asyncio
-    async def test_1x_vira_payment_link(self):
-        preco = AsyncMock(return_value={"id": "price_1"})
-        plink = AsyncMock(return_value={"id": "plink_1", "url": "https://buy.stripe.com/x"})
-        with patch("app.services.pagamentos.stripe_client.criar_preco", preco), patch(
-            "app.services.pagamentos.stripe_client.criar_payment_link", plink
-        ):
-            r = await pagamentos.criar_link_neuro("Maria", "m@x.com", 1200, parcelas=1)
-
-        assert r["link"] == "https://buy.stripe.com/x"
-        assert r["ref"] == "plink_1"  # o id do link é a referência do vínculo
-        assert preco.await_args.args[0]["unit_amount"] == 120000  # centavos
-        assert "recurring" not in preco.await_args.args[0]
-        assert r["resumo"]["valor_total"] == "R$ 1.200,00"
-        assert plink.await_args.args[0]["restrictions"]["completed_sessions"]["limit"] == 1
-
-    @pytest.mark.asyncio
-    async def test_parcelado_vira_assinatura_mensal_com_plano_no_metadata(self):
-        """3x = assinatura mensal da parcela, e o N vai no metadata.
-
-        `cancel_at` NÃO é mandado aqui: o Stripe responde 400 `parameter_unknown`
-        na criação (foi esse o bug — o teste antigo mockava a chamada e "provava"
-        um parâmetro que a API nunca aceitou). Quem encerra é `limitar_parcelado`,
-        e o único jeito de ele saber o N é `parcelas_total`.
-        """
-        preco = AsyncMock(return_value={"id": "price_1"})
-        plink = AsyncMock(return_value={"id": "plink_1", "url": "https://buy.stripe.com/y"})
-        with patch("app.services.pagamentos.stripe_client.criar_preco", preco), patch(
-            "app.services.pagamentos.stripe_client.criar_payment_link", plink
-        ):
-            r = await pagamentos.criar_link_neuro("Maria", "m@x.com", 1200, parcelas=3)
-
-        assert r["ref"] == "plink_1"
-        assert preco.await_args.args[0]["unit_amount"] == 40000  # 1200/3 em centavos
-        assert preco.await_args.args[0]["recurring"]["interval"] == "month"
-        dados = plink.await_args.args[0]
-        assert "cancel_at" not in dados["subscription_data"]
-        assert dados["subscription_data"]["metadata"]["parcelas_total"] == "3"
-        # O paciente vê "R$ 400,00 por mês" no checkout; esta linha é o único
-        # lugar onde ele lê que são três e que acaba.
-        assert "3 cobranças mensais" in dados["subscription_data"]["description"]
-        assert "após a 3ª" in dados["subscription_data"]["description"]
-
-    @pytest.mark.asyncio
-    async def test_parcelado_grava_paciente_do_hamilton(self):
-        preco = AsyncMock(return_value={"id": "price_1"})
-        plink = AsyncMock(return_value={"id": "plink_1", "url": "u"})
-        with patch("app.services.pagamentos.stripe_client.criar_preco", preco), patch(
-            "app.services.pagamentos.stripe_client.criar_payment_link", plink
-        ):
-            await pagamentos.criar_link_neuro(
-                "Maria", "m@x.com", 1200, parcelas=3, paciente_id=4321
-            )
-        assert plink.await_args.args[0]["metadata"]["paciente_id"] == "4321"
-
-    @pytest.mark.asyncio
-    async def test_desconto_aplicado_com_round(self):
-        preco = AsyncMock(return_value={"id": "price_1"})
-        plink = AsyncMock(return_value={"id": "plink_1", "url": "u"})
-        with patch("app.services.pagamentos.stripe_client.criar_preco", preco), patch(
-            "app.services.pagamentos.stripe_client.criar_payment_link", plink
-        ):
-            r = await pagamentos.criar_link_neuro("Maria", "m@x.com", 1000, desconto=10)
-        assert preco.await_args.args[0]["unit_amount"] == 90000
-        assert r["resumo"]["desconto"] == "10%"
-
-    @pytest.mark.asyncio
-    @pytest.mark.parametrize(
-        "kwargs",
-        [
-            {"nome": "", "email": "m@x.com", "valor_total": 100},
-            {"nome": "Maria", "email": "sem-arroba", "valor_total": 100},
-            {"nome": "Maria", "email": "m@x.com", "valor_total": 2},  # < R$ 5
-            {"nome": "Maria", "email": "m@x.com", "valor_total": 9999},  # > R$ 5.000
-            {"nome": "Maria", "email": "m@x.com", "valor_total": 100, "parcelas": 7},
-            {"nome": "Maria", "email": "m@x.com", "valor_total": 100, "desconto": 40},
-        ],
-    )
-    async def test_validacoes(self, kwargs):
-        with pytest.raises(ErroValidacao):
-            await pagamentos.criar_link_neuro(**kwargs)
-
-
-class TestAssinaturaMensalidade:
-    """Assinatura mensal simples: valor cheio hoje, valor cheio todo mês.
-
-    Antes o painel tinha uma versão própria (`criar_assinatura_terapia`) com
-    pro-rata ancorado no dia 10 — quem assinava dia 9 pagava R$ 6,67 e levava
-    R$ 200 no dia seguinte. Foi removida: o painel e a Sofia usam a MESMA função,
-    senão o mesmo paciente pagaria valores diferentes conforme quem gerou o link.
-    """
-
-    @pytest.mark.asyncio
-    async def test_sem_ancora_sem_pro_rata_sem_trial(self):
-        plink = AsyncMock(return_value={"id": "plink_t1", "url": "https://buy.stripe.com/2"})
-        with patch("app.services.pagamentos.stripe_client.criar_payment_link", plink):
-            r = await pagamentos.criar_assinatura_mensalidade(
-                nome="Ana", valor_mensal=200, email="a@x.com"
-            )
-
-        dados = plink.await_args.args[0]
-        sub = dados["subscription_data"]
-        assert "billing_cycle_anchor" not in sub
-        assert "proration_behavior" not in sub
-        assert "trial_end" not in sub  # é o que faria o checkout dizer "avaliação gratuita"
-        assert len(dados["line_items"]) == 1
-        assert r["valor_entrada"] == "R$ 200,00"
-        assert r["valor_mensal"] == "R$ 200,00"
-        assert r["ref"] == "plink_t1"
-
-    @pytest.mark.asyncio
-    async def test_mensalidade_nunca_ganha_plano_de_parcelas(self):
-        """`parcelas_total` na terapia faria o reconciliador cancelar quem paga em dia.
-
-        É o erro oposto ao do parcelado e o mais caro dos dois: a mensalidade da
-        terapia é contínua por definição.
-        """
-        plink = AsyncMock(return_value={"id": "plink_t2", "url": "u"})
-        with patch("app.services.pagamentos.stripe_client.criar_payment_link", plink):
-            await pagamentos.criar_assinatura_mensalidade(nome="Ana", valor_mensal=200)
-        dados = plink.await_args.args[0]
-        assert "parcelas_total" not in dados["subscription_data"]["metadata"]
-        assert "parcelas_total" not in dados["metadata"]
-        assert dados["subscription_data"]["metadata"]["tipo"] == "clinica"
-        assert pagamentos.tipo_da_assinatura({"metadata": dados["metadata"]}) == "clinica"
-
-    @pytest.mark.asyncio
-    async def test_email_e_opcional(self):
-        """Payment Link não tem `customer_email`; o checkout pergunta."""
-        plink = AsyncMock(return_value={"id": "plink_t0", "url": "u"})
-        with patch("app.services.pagamentos.stripe_client.criar_payment_link", plink):
-            await pagamentos.criar_assinatura_mensalidade(nome="Ana", valor_mensal=200)
-        assert "customer_email" not in plink.await_args.args[0]
-
-    @pytest.mark.asyncio
-    async def test_email_invalido_e_rejeitado(self):
-        with pytest.raises(ErroValidacao):
-            await pagamentos.criar_assinatura_mensalidade(
-                nome="Ana", valor_mensal=200, email="nao-e-email"
-            )
-
-    @pytest.mark.asyncio
-    async def test_valor_fora_da_faixa(self):
-        with pytest.raises(ErroValidacao):
-            await pagamentos.criar_assinatura_mensalidade(nome="Ana", valor_mensal=10)
-
-    @pytest.mark.asyncio
-    async def test_reusa_preco_do_catalogo_quando_o_valor_bate(self):
-        """STRIPE_PRECO_MENSAL_ID + mensalidade igual -> line item com o price
-        do catálogo (relatórios unificados com o site da Allos)."""
-        original = settings.stripe_preco_mensal_id
-        settings.stripe_preco_mensal_id = "price_catalogo"
-        preco = AsyncMock(return_value={"id": "price_catalogo", "unit_amount": 20000})
-        sessao = AsyncMock(return_value={"id": "plink_t3", "url": "u"})
-        try:
-            with patch("app.services.pagamentos.stripe_client.obter_preco", preco), patch(
-                "app.services.pagamentos.stripe_client.criar_payment_link", sessao
-            ):
-                await pagamentos.criar_assinatura_mensalidade(nome="Ana", valor_mensal=200)
-        finally:
-            settings.stripe_preco_mensal_id = original
-        item = sessao.await_args.args[0]["line_items"][0]
-        assert item == {"price": "price_catalogo", "quantity": 1}
-
-    @pytest.mark.asyncio
-    async def test_valor_diferente_do_catalogo_cai_pro_preco_inline(self):
-        original = settings.stripe_preco_mensal_id
-        settings.stripe_preco_mensal_id = "price_catalogo"
-        preco = AsyncMock(return_value={"id": "price_catalogo", "unit_amount": 20000})
-        sessao = AsyncMock(return_value={"id": "plink_t4", "url": "u"})
-        try:
-            with patch("app.services.pagamentos.stripe_client.obter_preco", preco), patch(
-                "app.services.pagamentos.stripe_client.criar_payment_link", sessao
-            ):
-                await pagamentos.criar_assinatura_mensalidade(nome="Ana", valor_mensal=150)
-        finally:
-            settings.stripe_preco_mensal_id = original
-        item = sessao.await_args.args[0]["line_items"][0]
-        assert item["price_data"]["unit_amount"] == 15000  # bolsa/ajuste: preço inline
-
-    @pytest.mark.asyncio
-    async def test_catalogo_inacessivel_nao_impede_a_assinatura(self):
-        original = settings.stripe_preco_mensal_id
-        settings.stripe_preco_mensal_id = "price_catalogo"
-        preco = AsyncMock(side_effect=StripeError("down"))
-        sessao = AsyncMock(return_value={"id": "plink_t5", "url": "u"})
-        try:
-            with patch("app.services.pagamentos.stripe_client.obter_preco", preco), patch(
-                "app.services.pagamentos.stripe_client.criar_payment_link", sessao
-            ):
-                r = await pagamentos.criar_assinatura_mensalidade(nome="Ana", valor_mensal=200)
-        finally:
-            settings.stripe_preco_mensal_id = original
-        assert r["ref"] == "plink_t5"
-        assert "price_data" in sessao.await_args.args[0]["line_items"][0]
-
-
-class TestUrlDeRetorno:
-    @pytest.mark.asyncio
-    async def test_sucesso_volta_pra_pagina_da_sofia(self):
-        """Payment Link tem `after_completion`, não `success_url`/`cancel_url`.
-
-        Não existe fluxo de cancelamento num Payment Link — quem desiste fecha a
-        aba. A rota /pagamento-cancelado continua de pé só pros links de checkout
-        antigos, que ainda podem estar no WhatsApp de alguém.
-        """
-        plink = AsyncMock(return_value={"id": "plink_y", "url": "u"})
-        with patch("app.services.pagamentos.stripe_client.criar_payment_link", plink):
-            await pagamentos.criar_assinatura_mensalidade(nome="Ana", valor_mensal=200)
-        dados = plink.await_args.args[0]
-        assert dados["after_completion"]["redirect"]["url"] == (
-            f"{settings.base_url}/pagamento-sucesso"
-        )
-        assert "cancel_url" not in dados
-
-
 class TestStatusDaReferencia:
     @pytest.mark.asyncio
     async def test_assinatura_ativa(self):
@@ -523,11 +305,12 @@ class TestPaginaPagamentos:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("aba", ["gerar", "terapia"])
-    async def test_abas_renderizam(self, ambiente, stripe_ligado, aba):
+    async def test_abas_antigas_levam_ao_gerador_do_hamilton(self, ambiente, aba):
         client, _ = ambiente
         await _login(client)
-        resp = await client.get(f"/painel/pagamentos/?aba={aba}")
-        assert resp.status_code == 200
+        resp = await client.get(f"/painel/pagamentos/?aba={aba}&conversa_id=3")
+        assert resp.status_code == 303
+        assert resp.headers["location"] == "/painel/sofia2/mensalidade?conversa_id=3"
 
     @pytest.mark.asyncio
     async def test_aba_assinaturas_lista_do_stripe(self, ambiente, stripe_ligado):
@@ -565,59 +348,6 @@ class TestPaginaPagamentos:
             resp = await client.get("/painel/pagamentos/?aba=assinaturas")
         assert resp.status_code == 200
         assert "Não consegui falar com o Stripe" in resp.text
-
-    @pytest.mark.asyncio
-    async def test_criar_link_vincula_a_conversa(self, ambiente, stripe_ligado):
-        client, maker = ambiente
-        await _login(client)
-        cid = await _seed_conversa(maker)
-        criar = AsyncMock(
-            return_value={
-                "link": "https://buy.stripe.com/x",
-                "ref": "plink_1",
-                "resumo": {
-                    "valor_total": "R$ 100,00",
-                    "parcelas": 1,
-                    "valor_parcela": "R$ 100,00",
-                    "desconto": "0",
-                },
-            }
-        )
-        with patch("app.routers.pagamentos.pagamentos.criar_link_neuro", criar):
-            resp = await client.post(
-                "/painel/pagamentos/criar-link",
-                data={
-                    "nome": "Maria",
-                    "email": "m@x.com",
-                    "valor_total": "100",
-                    "parcelas": "1",
-                    "desconto": "0",
-                    "conversa_id": str(cid),
-                },
-            )
-        assert resp.status_code == 200
-        # O link em destaque é o CURTO (é o que a Thainá copia pro WhatsApp);
-        # encurtar e continuar exibindo o original seria trabalho à toa. O do
-        # Stripe fica só no plano B recolhido, pro caso de o site sair do ar.
-        async with maker() as s:
-            curto = (await s.execute(select(LinkCurto))).scalars().one()
-        assert f'id="link-gerado">{links.url_de(curto.slug)}<' in resp.text
-        assert "Link direto do Stripe" in resp.text
-        async with maker() as s:
-            assert (await s.get(Conversa, cid)).stripe_ref == "plink_1"
-            curto = (await s.execute(select(LinkCurto))).scalars().all()
-            assert [c.destino for c in curto] == ["https://buy.stripe.com/x"]
-
-    @pytest.mark.asyncio
-    async def test_validacao_reaparece_no_form(self, ambiente, stripe_ligado):
-        client, _ = ambiente
-        await _login(client)
-        resp = await client.post(
-            "/painel/pagamentos/criar-link",
-            data={"nome": "Maria", "email": "sem-arroba", "valor_total": "100"},
-        )
-        assert resp.status_code == 200
-        assert "E-mail inválido" in resp.text
 
 
 class TestVincularNaConversa:

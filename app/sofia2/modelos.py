@@ -95,3 +95,17 @@ class PromptVersao(Base):
     autor: Mapped[str] = mapped_column(String(100))
     hash_arquivo: Mapped[str] = mapped_column(String(64))
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AcessoConversa(Base):
+    """Quem abriu qual conversa no painel, e quando (registro de todo acesso, LGPD).
+    Fica mesmo que a conversa seja apagada (a ligação vira NULL)."""
+
+    __tablename__ = "sofia2_acesso_conversa"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    conversa_id: Mapped[int | None] = mapped_column(
+        ForeignKey("conversa.id", ondelete="SET NULL"), index=True
+    )
+    usuario: Mapped[str] = mapped_column(String(100))
+    em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

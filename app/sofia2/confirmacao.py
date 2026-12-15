@@ -22,7 +22,7 @@ from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import String, cast, select
 
-from app.services import escalation
+from app.services import config_negocio, escalation
 from app.services.hamilton_client import HamiltonError, para_wa_id
 from app.sofia2 import acompanhamento, coordenadora, relogio
 from app.sofia2 import estado as est
@@ -41,11 +41,16 @@ TERAPEUTA, SUPERVISOR, COORDENACAO, HAMILTON = (
 )
 ORDEM = (TERAPEUTA, SUPERVISOR, COORDENACAO)
 DEPOIS_DA_SESSAO = timedelta(hours=2)
-PRAZO = {
-    TERAPEUTA: timedelta(hours=24),
-    SUPERVISOR: timedelta(days=3),
-    COORDENACAO: timedelta(days=3),
-}
+PRAZO_COORDENACAO = timedelta(days=3)
+
+
+def prazo(quem: str) -> timedelta:
+    """O do terapeuta e o do supervisor vêm do painel; o da coordenação é fixo."""
+    if quem == TERAPEUTA:
+        return timedelta(hours=config_negocio.valor("prazo_confirmacao_terapeuta_horas"))
+    if quem == SUPERVISOR:
+        return timedelta(days=config_negocio.valor("prazo_confirmacao_supervisor_dias"))
+    return PRAZO_COORDENACAO
 ACONTECEU, NAO_ACONTECEU, REMARCADA = "Aconteceu", "Não aconteceu", "Foi remarcada"
 _RESOLVIDA = ("aconteceu", "nao_aconteceu")
 
@@ -87,7 +92,7 @@ def proximo_envio(campos: dict) -> datetime | None:
     if not enviadas:
         return sessao_em(campos) + DEPOIS_DA_SESSAO
     ultima = enviadas[-1]
-    return datetime.fromisoformat(ultima["em"]) + PRAZO[ultima["quem"]]
+    return datetime.fromisoformat(ultima["em"]) + prazo(ultima["quem"])
 
 
 async def contatos_do_terapeuta(hamilton, terapeuta_id: int) -> dict:
@@ -155,7 +160,7 @@ async def _abrir_no_hamilton(ctx: Contexto, quem: str, agora: datetime) -> int:
             "tipo": PENDENCIA,
             "descricao": f"Confirmar a primeira sessão de {data_e_hora(sessao_em(campos))}",
             "quem": quem,
-            "dat_prazo": (agora + PRAZO[quem]).isoformat(),
+            "dat_prazo": (agora + prazo(quem)).isoformat(),
             "terapeuta": campos["marcacao"]["terapeuta_id"],
             "paciente": paciente_id,
         },

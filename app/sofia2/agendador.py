@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import async_session
 from app.models import Conversa
-from app.services import contato, conversation, inicio_contato, serializacao, whatsapp_client
+from app.services import config_negocio, contato, conversation, inicio_contato, serializacao, whatsapp_client
 from app.services.hamilton_client import HamiltonError
 from app.sofia2 import (
     acompanhamento,
@@ -54,7 +54,6 @@ _MAIS_CEDO = timedelta(hours=11)
 _TETO_POR_CHAMADA = 200
 RETOMADA_1 = timedelta(minutes=40)
 CONSULTA_DA_MENSALIDADE = timedelta(minutes=2)
-ESPERA_PENDENCIA = timedelta(hours=24)
 MODELO_PAGAMENTO_RECEBIDO = "pagamento_recebido"
 
 logger = logging.getLogger(__name__)
@@ -351,7 +350,9 @@ async def _pagou_e_nao_terminou(
     ):
         return None
     marco = max(_com_fuso(m) for m in marcos)
-    if agora < marco + ESPERA_PENDENCIA or (ate and ate - JANELA_WHATSAPP > marco):
+    if agora < marco + timedelta(
+        hours=config_negocio.valor("prazo_pagou_parou_horas")
+    ) or (ate and ate - JANELA_WHATSAPP > marco):
         return None
     est.registrar_campos(estado, _pendencia_pagou_em=agora.isoformat())
     efeito = Efeito(
