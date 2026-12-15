@@ -90,7 +90,7 @@ def apagar_do_resumo(estado: EstadoConversa, *campos: str) -> None:
 
 def resumo(estado: EstadoConversa) -> str:
     """Resumo curto que vai ao modelo a cada turno: identificação, onde a conversa está,
-    notas, pendências e os campos do fluxo. Fichas, horários, coordenadora e o que a pessoa
+    notas, pendências e os campos do fluxo (menos os de controle, com "_"). Fichas, horários, coordenadora e o que a pessoa
     pediu para apagar ficam de fora."""
     itens = {
         "nome": estado.nome,
@@ -104,7 +104,7 @@ def resumo(estado: EstadoConversa) -> str:
     }
     linhas = []
     for chave, valor in itens.items():
-        if chave in estado.campos_apagados or valor in (None, "", [], {}):
+        if chave.startswith("_") or chave in estado.campos_apagados or valor in (None, "", [], {}):
             continue
         texto = valor if isinstance(valor, str) else json.dumps(valor, ensure_ascii=False)
         linhas.append(f"- {chave}: {texto}")
