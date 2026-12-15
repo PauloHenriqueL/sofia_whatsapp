@@ -167,17 +167,9 @@ async def registrar_formulacao(ctx: Contexto, argumentos: dict) -> Efeito:
 
 
 async def enviar_ponte(ctx: Contexto, argumentos: dict) -> Efeito:
-    """Manda a ponte e marca `aviso_60_dias` quando a terapia é para quem escreve.
-
-    ATALHO DE TESTE: a apresentação e o pagamento ainda não existem na Sofia-2, então a
-    conversa vai direto ao horário, com `horario.disponibilidade`.
-    """
-    estado = ctx.estado
-    est.registrar_campos(estado, ponte=argumentos["texto"])
-    if estado.para_quem == SI:
-        est.registrar_campos(estado, aviso_60_dias=True)
-    seguinte = _pedir_disponibilidade(estado)
-    seguinte.falas.insert(0, (argumentos["texto"], None))
+    """A ponte é o texto fixo `descoberta.ponte`; o turno troca o horário pela apresentação."""
+    seguinte = _pedir_disponibilidade(ctx.estado)
+    seguinte.falas.insert(0, _fala_fixa("descoberta.ponte"))
     return seguinte
 
 
@@ -292,9 +284,8 @@ FERRAMENTAS_DESCOBERTA = {
     "enviar_ponte": Ferramenta(
         schema(
             "enviar_ponte",
-            "Envia a ponte que fecha a descoberta.",
-            {"texto": _TEXTO},
-            ("texto",),
+            "Fecha a descoberta: o sistema manda a ponte fixa e a apresentação.",
+            {},
         ),
         enviar_ponte,
     ),

@@ -65,6 +65,12 @@ O resto da descoberta é escrito pelo modelo (prompt da descoberta). O texto das
 
 > De 1 (nada) a 10 (muito), quanto isso te afetou nessa última semana?
 
+### `descoberta.ponte`
+
+**Quando:** fecha a descoberta, no lugar da ponte escrita pelo modelo (decisão de 15/12); a apresentação vem logo depois.
+
+> Com isso, já tenho uma noção de quem na equipe faz mais sentido, mas antes vou te contar rapidinho quem somos:
+
 ---
 
 ## 3. Mensagem de preço (a qualquer momento)
