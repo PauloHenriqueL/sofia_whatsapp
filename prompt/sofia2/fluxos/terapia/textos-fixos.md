@@ -123,6 +123,13 @@ Bolha 2:
 
 > Nunca recebemos, de um paciente, uma nota no Google que não fosse 5 estrelas. Dá uma olhada: {{link_google_notas}}
 
+### `apresentacao.ver_opcoes`
+
+**Quando:** logo depois da apresentação (decisão de 15/12). A escolha da clínica (`decisao.escolha`) só sai depois do toque.
+**Botões:** [Quero ver as opções]
+
+> Quer ver as opções e os valores?
+
 O que o texto faz, para quem for mexer nele: diz o que a Allos é e por que ela pode ser exigente com quem atende, antes do preço; e põe todo mundo no mesmo pé, sem fazer a clínica-escola parecer pior: quem é bem avaliado atende "também" na Clínica Allos. Seleção e Google ficam reservados para a apresentação (não entram nas objeções). A avaliação dos pacientes e o desempenho também voltam em duas respostas das objeções (`avaliacao_ruim_sai` e `desempenho_nao_diploma`), que o Alan manteve. A troca de terapeuta e a devolução ficam para a decisão, que vem logo depois.
 
 ---

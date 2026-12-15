@@ -1,7 +1,7 @@
 """Etapas 3 (aviso e escolha), 5 (apresentação) e 6 (decisão) da terapia.
 
-A apresentação é texto fixo seguido da decisão na mesma vez, então a conversa passa
-direto à etapa "decisao". A escolha do aviso, tocada ou escrita, fica em
+A apresentação é texto fixo que termina em [Quero ver as opções]; o toque manda a
+decisão (etapa "decisao"). A escolha do aviso, tocada ou escrita, fica em
 `campos_fluxo["_escolha_aviso"]` (registro da LGPD: botão, data e hora, versão do texto
 e, quando escrita, o que a pessoa escreveu). O link da Google vem de
 `link_google_notas` nas configurações (a Allos não tem playlist: a frase dos vídeos sai); sem o link, a
@@ -25,6 +25,7 @@ PODE_PERGUNTAR, SO_PELO_HORARIO, NAO_ENTENDI = (
     "Só pelo horário",
     "Não entendi",
 )
+VER_OPCOES = "Quero ver as opções"
 BOTAO_ALLOS, BOTAO_ESCOLA, BOTAO_FORA = (
     "Clínica Allos",
     "Clínica-escola",
@@ -87,7 +88,13 @@ def _decisao() -> tuple[str, Botoes]:
 
 
 def entrar_na_apresentacao() -> Efeito:
-    return Efeito(falas=[*_apresentacao(), _decisao()], nova_etapa="decisao")
+    """A apresentação termina em [Quero ver as opções]; a escolha da clínica vem depois do toque."""
+    ver = textos()["apresentacao.ver_opcoes"].bolhas[0], _botoes("apresentacao.ver_opcoes")
+    return Efeito(falas=[*_apresentacao(), ver], nova_etapa="apresentacao")
+
+
+async def ver_opcoes(ctx: Contexto, argumentos: dict) -> Efeito:
+    return Efeito(falas=[_decisao()], nova_etapa="decisao")
 
 
 def _preco(nome: str):
@@ -189,6 +196,16 @@ FERRAMENTAS_AVISO = {
 }
 
 FERRAMENTAS_APRESENTACAO = {
+    "como_botao": Ferramenta(
+        schema(
+            "como_botao",
+            "Manda a escolha da clínica, com os valores: quando a pessoa toca em [Quero ver "
+            "as opções], diz que quer ver ou pergunta pelas opções ou pelos valores.",
+            {"botao": {"type": "string", "enum": [VER_OPCOES]}},
+            ("botao",),
+        ),
+        ver_opcoes,
+    ),
     "enviar_mensagem_preco": Ferramenta(
         schema("enviar_mensagem_preco", "Manda a mensagem de preço da terapia.", {}),
         _preco("preco.na_apresentacao"),
