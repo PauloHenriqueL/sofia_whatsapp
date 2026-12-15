@@ -16,21 +16,26 @@ from functools import cache
 from app.config import settings
 from app.services import conversation, escalation, llm_client, tools
 from app.sofia2 import (
+    acompanhamento,
     aviso_decisao,
+    confirmacao,
     coordenadora,
     faixas,
     horario,
     identificacao_descoberta,
+    modo_equipe,
+    modo_paciente,
     neuro,
     objecoes,
     pagamento_dados,
     parceiros,
+    reconhecimento,
     relogio,
 )
 from app.sofia2 import estado as est
 from app.sofia2.chamada import FERRAMENTAS_DA_VENDA, FERRAMENTAS_GERAIS, montar_system
 from app.sofia2.efeito import Botoes, Contexto, Efeito, Ferramenta
-from app.sofia2.textos import carregar_fatos, carregar_prompts, textos
+from app.sofia2.textos import carregar_fatos, carregar_prompts
 
 logger = logging.getLogger(__name__)
 
@@ -47,8 +52,12 @@ DA_TERAPIA = {
     "faixas": ("terapia/faixas", faixas.FERRAMENTAS),
     "pagamento": (PAGAMENTO_DADOS_HORARIO, pagamento_dados.FERRAMENTAS_PAGAMENTO),
     "dados": (PAGAMENTO_DADOS_HORARIO, pagamento_dados.FERRAMENTAS_DADOS),
-    "horario": (PAGAMENTO_DADOS_HORARIO, horario.FERRAMENTAS),
-    "marcado": (PAGAMENTO_DADOS_HORARIO, {}),
+    "horario": (
+        PAGAMENTO_DADOS_HORARIO,
+        {**horario.FERRAMENTAS, "iniciar_troca": modo_paciente.INICIAR_TROCA},
+    ),
+    "marcado": (PAGAMENTO_DADOS_HORARIO, {"iniciar_troca": modo_paciente.INICIAR_TROCA}),
+    **modo_paciente.ETAPAS,
 }
 
 
@@ -62,8 +71,8 @@ def _fatos() -> str:
 
 
 async def _crise(ctx: Contexto, argumentos: dict) -> Efeito:
+    # O texto à pessoa (`crise.pessoa`) vem do chamado (`coordenadora._PARA_A_PESSOA`).
     return Efeito(
-        falas=[(b, None) for b in textos()["crise.pessoa"].bolhas],
         chamar_coordenadora=("crise", str(argumentos.get("trecho") or "sem trecho")),
     )
 
@@ -118,6 +127,13 @@ DA_VENDA = _registro(
     FERRAMENTAS_DA_VENDA,
     {"programar_retomada": _retomada, "mudar_caminho": _mudar_caminho},
 )
+# O adiamento do contato com o dia dito (`prompts/acompanhamento.md`).
+ACOMPANHAMENTO = (
+    "terapia/acompanhamento",
+    {**acompanhamento.FERRAMENTAS, "programar_retomada": DA_VENDA["programar_retomada"]},
+)
+DA_TERAPIA |= {"pos_sessao": ACOMPANHAMENTO, "sessenta": ACOMPANHAMENTO}
+EQUIPE = ("terapia/equipe", {**modo_equipe.FERRAMENTAS, **confirmacao.FERRAMENTAS_EQUIPE})
 
 
 OUTROS_FLUXOS = {"neuro": neuro, "parceiros": parceiros}
@@ -125,11 +141,13 @@ OUTROS_FLUXOS = {"neuro": neuro, "parceiros": parceiros}
 
 def _etapa(estado) -> tuple[str, dict[str, Ferramenta]] | None:
     """O prompt e as ferramentas da etapa; None para etapa ainda não ligada."""
+    if estado.modo == "equipe":
+        return EQUIPE
     if estado.fluxo is None:
-        return (
-            "nucleo/identificacao",
-            identificacao_descoberta.FERRAMENTAS_IDENTIFICACAO,
-        )
+        ferramentas = identificacao_descoberta.FERRAMENTAS_IDENTIFICACAO
+        if estado.campos_fluxo.get(reconhecimento.QUAL_ATENDIMENTO):
+            ferramentas = {**ferramentas, "como_botao": reconhecimento.ESCOLHA}
+        return ("nucleo/identificacao", ferramentas)
     if estado.fluxo in OUTROS_FLUXOS:
         return OUTROS_FLUXOS[estado.fluxo].ETAPAS.get(estado.etapa)
     if estado.fluxo != "terapia":
@@ -137,24 +155,37 @@ def _etapa(estado) -> tuple[str, dict[str, Ferramenta]] | None:
     return DA_TERAPIA.get(estado.etapa)
 
 
-def _system(ctx: Contexto, prompt: str) -> str:
+async def _system(ctx: Contexto, prompt: str) -> str:
     argumentos = objecoes.argumentos_disponiveis(ctx.estado) if prompt == OBJECOES else None
-    return montar_system(_prompts(), _fatos(), ctx.estado, prompt, argumentos)
+    system = montar_system(_prompts(), _fatos(), ctx.estado, prompt, argumentos)
+    if ctx.estado.modo == "equipe":
+        return f"{system}\n\n---\n\n{await modo_equipe.contexto(ctx)}"
+    return system
 
 
 def _disponiveis(ctx: Contexto, da_etapa: dict[str, Ferramenta]) -> dict[str, Ferramenta]:
     return {**GERAIS, **(DA_VENDA if ctx.estado.modo == "venda" else {}), **da_etapa}
 
 
-async def _chamar(ctx: Contexto, motivo: str, resumo: str) -> None:
-    """Escalada de hoje (painel e alerta da coordenadora) e a conversa passa para ela."""
-    motivo_escalada = motivo if motivo in tools.MOTIVOS_ESCALADA else "outro"
-    contexto = resumo if motivo == motivo_escalada else f"{motivo}: {resumo}"
-    await escalation.registrar_escalada(
-        ctx.session, ctx.conversa, motivo_escalada, contexto
+async def _chamar(ctx: Contexto, motivo: str, resumo: str) -> tuple[Falas, bool]:
+    """O chamado de `coordenadora.py`: (texto à pessoa, a conversa passou para ela?).
+
+    Passou: escalada de hoje (painel e alerta). Só avisa (troca de terapeuta, problema,
+    pagamento que não aparece...): alerta à equipe e a Sofia segue respondendo."""
+    if motivo not in coordenadora.MOTIVOS:
+        motivo, resumo = "outro", f"{motivo}: {resumo}"
+    saida = await coordenadora.chamar_coordenadora(
+        ctx.session, ctx.estado, motivo, resumo.strip() or "sem detalhe"
     )
-    await escalation.alertar_thaina(ctx.session, ctx.conversa, motivo_escalada)
-    ctx.estado.na_coordenadora_desde = relogio.agora()
+    if saida.passou_a_conversa:
+        motivo_escalada = motivo if motivo in tools.MOTIVOS_ESCALADA else "outro"
+        await escalation.registrar_escalada(
+            ctx.session, ctx.conversa, motivo_escalada, f"{saida.quem} {saida.motivo}"
+        )
+        await escalation.alertar_thaina(ctx.session, ctx.conversa, motivo_escalada)
+    else:
+        await modo_equipe.alertar_ou_adiar(ctx, motivo, saida, saida.quem)
+    return [(b, None) for b in saida.pessoa], saida.passou_a_conversa
 
 
 def _redirecionar(estado, efeito: Efeito) -> Efeito:
@@ -196,6 +227,8 @@ async def _efeito(ctx: Contexto, efeito: Efeito, ferramenta: str) -> tuple[Falas
             await est.mudar_etapa(
                 ctx.session, ctx.estado, fluxo, etapa, "ferramenta", {"ferramenta": ferramenta}
             )
+        if (fluxo, etapa) == ("terapia", "paciente"):
+            ctx.estado.modo = "paciente"
         if (fluxo, etapa) == ("terapia", "pagamento") != antes:
             entrada = await pagamento_dados.entrar_no_pagamento(ctx)
             mais, notas_entrada, chamou = await _efeito(ctx, entrada, "entrar_no_pagamento")
@@ -204,21 +237,55 @@ async def _efeito(ctx: Contexto, efeito: Efeito, ferramenta: str) -> tuple[Falas
             if chamou:
                 return falas, notas, True
     if efeito.chamar_coordenadora:
-        await _chamar(ctx, *efeito.chamar_coordenadora)
-        return falas, notas, True
+        para_a_pessoa, passou = await _chamar(ctx, *efeito.chamar_coordenadora)
+        return [*falas, *para_a_pessoa], notas, passou
     return falas, notas, False
 
 
-async def aplicar_efeito(ctx: Contexto, efeito: Efeito, origem: str) -> Falas:
-    """Efeito de fora de um turno (agendador): muda a etapa, entra nela e chama a coordenadora."""
-    falas, _, chamou = await _efeito(ctx, efeito, origem)
-    return falas or ([(escalation.aviso_passei(), None)] if chamou else [])
+async def aplicar_efeito(ctx: Contexto, efeito: Efeito, origem: str, llm=None) -> Falas:
+    """Efeito de fora de um turno (agendador, toque): muda a etapa, entra nela e chama a
+    coordenadora. Com `llm`, efeito só com nota ao modelo ganha a frase dele."""
+    falas, notas, chamou = await _efeito(ctx, efeito, origem)
+    if chamou:
+        return falas or [(escalation.aviso_passei(), None)]
+    if falas or not (llm and notas):
+        return falas
+    historico = await conversation.carregar_historico(ctx.session, ctx.conversa)
+    try:
+        return await _texto_do_modelo(ctx, historico, llm, notas)
+    except llm_client.LLMError:
+        return []  # o efeito já valeu; só a frase de volta não sai
 
 
 async def _etapa_nao_ligada(ctx: Contexto) -> Falas:
     etapa = f"{ctx.estado.fluxo}/{ctx.estado.etapa}"
-    await _chamar(ctx, "outro", f"a Sofia-2 em teste ainda não atende a etapa {etapa}")
-    return [(escalation.aviso_passei(), None)]
+    falas, _ = await _chamar(ctx, "outro", f"a Sofia-2 em teste ainda não atende a etapa {etapa}")
+    return [*falas, (escalation.aviso_passei(), None)]
+
+
+async def _reconhecer(ctx: Contexto) -> tuple[Falas, bool]:
+    """Primeira mensagem sem fluxo: quem é pelo Hamilton (equipe, paciente ou venda). Devolve
+    (falas, a pergunta do atendimento saiu e o turno para aí)."""
+    estado = ctx.estado
+    if ctx.conversa.eh_terapeuta:
+        estado.modo = "equipe"
+    if (
+        estado.modo == "equipe"
+        or estado.fluxo is not None
+        or not reconhecimento.precisa_reconhecer(estado)
+    ):
+        return [], False
+    r = await reconhecimento.reconhecer(
+        ctx.session, estado, ctx.conversa.numero_whatsapp
+    )
+    if not r.opcoes:
+        return [(b, None) for b in r.bolhas], False
+    est.registrar_campos(estado, **{reconhecimento.QUAL_ATENDIMENTO: True})
+    *antes, ultima = r.bolhas
+    if r.como_lista:  # sem lista no WhatsApp daqui: os nomes vão no texto
+        ultima += "\n\n" + "\n".join(f"- {rotulo}" for rotulo, _ in r.opcoes)
+    botoes = [(f"ficha_{ficha or 'outro'}", rotulo) for rotulo, ficha in r.opcoes]
+    return [*((b, None) for b in antes), (ultima, botoes)], True
 
 
 async def responder(ctx: Contexto, llm, crise: bool = False) -> Falas:
@@ -237,6 +304,10 @@ async def responder(ctx: Contexto, llm, crise: bool = False) -> Falas:
             (b, None)
             for b in await coordenadora.devolver_a_sofia(ctx.session, ctx.estado)
         ]
+    cumprimento, perguntou = await _reconhecer(ctx)
+    falas += cumprimento
+    if perguntou:
+        return falas
     etapa = _etapa(ctx.estado)
     if etapa is None:
         return [*falas, *await _etapa_nao_ligada(ctx)]
@@ -247,10 +318,16 @@ async def responder(ctx: Contexto, llm, crise: bool = False) -> Falas:
         resp = await llm.gerar_resposta(
             historico,
             tools=[f.schema for f in disponiveis.values()],
-            system_prompt=_system(ctx, prompt),
+            system_prompt=await _system(ctx, prompt),
         )
         return [*falas, *await _aplicar(ctx, llm, historico, resp, disponiveis)]
     except llm_client.LLMError as exc:
+        if ctx.estado.modo == "equipe":
+            # Quem escreve é da equipe: a conversa não passa para a coordenadora.
+            await escalation.alertar_thaina(
+                ctx.session, ctx.conversa, escalation.MOTIVO_FALHA_IA
+            )
+            return falas
         texto = await escalation.escalar_por_falha_ia(
             ctx.session, ctx.conversa, isinstance(exc, llm_client.LLMContaBloqueada)
         )
@@ -307,7 +384,7 @@ async def _texto_do_modelo(ctx: Contexto, historico, llm, notas: list[str]) -> F
     if etapa is None:
         return []
     resp = await llm.gerar_resposta(
-        _com_notas(historico, notas), system_prompt=_system(ctx, etapa[0])
+        _com_notas(historico, notas), system_prompt=await _system(ctx, etapa[0])
     )
     return [(resp.texto, None)] if resp.texto else []
 
@@ -324,6 +401,6 @@ async def _segunda_chamada(ctx: Contexto, llm, historico, notas: list[str]) -> F
     resp = await llm.gerar_resposta(
         mensagens,
         tools=[f.schema for f in disponiveis.values()],
-        system_prompt=_system(ctx, prompt),
+        system_prompt=await _system(ctx, prompt),
     )
     return await _aplicar(ctx, llm, mensagens, resp, disponiveis, ultima=True)

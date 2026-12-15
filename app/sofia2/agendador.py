@@ -24,10 +24,14 @@ from app.models import Conversa
 from app.services import contato, conversation, inicio_contato, serializacao, whatsapp_client
 from app.services.hamilton_client import HamiltonError
 from app.sofia2 import (
+    acompanhamento,
     aviso_decisao,
     cobranca_hamilton,
+    confirmacao,
     faixas,
     horario,
+    modo_equipe,
+    modo_paciente,
     objecoes,
     pagamento_dados,
     relogio,
@@ -267,6 +271,17 @@ async def _responder_faixa(ctx: Contexto, ate: datetime | None, agora: datetime)
     return await turno.aplicar_efeito(ctx, efeito, "responder_verificacao")
 
 
+async def _reconferir_mensalidade(
+    ctx: Contexto, ate: datetime | None, agora: datetime
+) -> Falas | None:
+    """Modo paciente: 15 min depois de "paguei" (`modo_paciente.conferir_pagamento`)."""
+    quando = _quando(ctx.estado.campos_fluxo, "_reconferir_mensalidade_em")
+    if not quando or quando > agora:
+        return None
+    efeito = await modo_paciente.reconferir_mensalidade(ctx)
+    return await turno.aplicar_efeito(ctx, efeito, "reconferir_mensalidade")
+
+
 async def _conferir_pagamento(ctx: Contexto, ate: datetime | None, agora: datetime) -> Falas | None:
     """A reconferência do comprovante (15 min) e, na etapa do pagamento, a consulta da
     mensalidade a cada 2 min: a Sofia não recebe aviso do Asaas. Caiu com a janela fechada,
@@ -387,9 +402,15 @@ async def _lembrar_etapa(ctx: Contexto, ate: datetime | None, agora: datetime) -
 
 _PASSOS = (
     _responder_faixa,
+    _reconferir_mensalidade,
     _conferir_pagamento,
     _pagou_e_nao_terminou,
     _retomar_decisao,
+    confirmacao.confirmar_primeira_sessao,
+    acompanhamento.contato_pos_sessao,
+    acompanhamento.contato_sessenta,
+    modo_equipe.avisar_paciente_novo,
+    modo_equipe.enviar_alertas_adiados,
     _lembrar_etapa,
 )
 

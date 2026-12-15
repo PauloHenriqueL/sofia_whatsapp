@@ -15,7 +15,7 @@ from sqlalchemy import text
 
 from app.database import engine
 from app.services import config_negocio, hamilton_client
-from app.sofia2 import agendador
+from app.sofia2 import agendador, mensalidades
 
 INTERVALO = 60
 _TRAVA = 2_000_002  # chave do advisory lock: só este relógio a usa
@@ -29,10 +29,14 @@ async def _volta() -> None:
     hamilton = hamilton_client.get_hamilton_client()
     if engine.dialect.name != "postgresql":
         await agendador.rodar_relogio(hamilton)
+        await mensalidades.rodar_do_dia(hamilton)
         return
     async with engine.begin() as conexao:
-        if await conexao.scalar(text("SELECT pg_try_advisory_xact_lock(:k)"), {"k": _TRAVA}):
+        if await conexao.scalar(
+            text("SELECT pg_try_advisory_xact_lock(:k)"), {"k": _TRAVA}
+        ):
             await agendador.rodar_relogio(hamilton)
+            await mensalidades.rodar_do_dia(hamilton)
 
 
 async def _laco() -> None:

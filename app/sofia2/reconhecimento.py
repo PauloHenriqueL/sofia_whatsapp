@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.services import hamilton_client
 from app.services.reconhecimento import _telefones_para_buscar
 from app.sofia2 import estado as est
+from app.sofia2.efeito import Contexto, Efeito, Ferramenta, schema
 from app.sofia2.modelos import EstadoConversa
 from app.sofia2.textos import textos
 
@@ -21,6 +22,9 @@ ORIGEM = "reconhecimento"
 CAMPO_RECONHECIDO = "_reconhecido"  # "_": controle do código, fora do resumo ao modelo
 EM_ATENDIMENTO = frozenset({"ATIVO", "AGUARDANDO_INICIO", "PAUSADO"})
 MAX_BOTOES = 3
+# A pergunta "É sobre o atendimento de quem?" está aberta (`escolher_atendimento` responde).
+QUAL_ATENDIMENTO = "_qual_atendimento"
+OUTRO_ASSUNTO = "Outro assunto"
 
 
 @dataclass(frozen=True)
@@ -64,7 +68,9 @@ def _cumprimento(nome: str) -> tuple[str, ...]:
     return tuple(b.replace("Oi, !", "Oi!") for b in bolhas)
 
 
-async def reconhecer(db: AsyncSession, estado: EstadoConversa, telefone: str) -> Reconhecido:
+async def reconhecer(
+    db: AsyncSession, estado: EstadoConversa, telefone: str
+) -> Reconhecido:
     cliente = hamilton_client.get_hamilton_client()
     try:
         equipe = await cliente.terapeuta_por_telefone(telefone)
@@ -89,6 +95,9 @@ async def reconhecer(db: AsyncSession, estado: EstadoConversa, telefone: str) ->
     estado.modo = modo
     estado.fichas = fichas
     est.registrar_campos(estado, **{CAMPO_RECONHECIDO: True})
+    # Com mais de uma ficha, a entrada espera a resposta à pergunta do atendimento.
+    if modo == "paciente" and len(fichas) == 1:  # o evento abaixo já registra a entrada
+        estado.fluxo, estado.etapa = "terapia", "paciente"
 
     resposta = Reconhecido(modo)
     if len(fichas) == 1:
@@ -111,3 +120,41 @@ async def reconhecer(db: AsyncSession, estado: EstadoConversa, telefone: str) ->
         {"resultado": modo, "fichas": len(fichas)},
     )
     return resposta
+
+
+async def escolher_atendimento(ctx: Contexto, argumentos: dict) -> Efeito:
+    """A resposta à pergunta do atendimento: a ficha escolhida fica sendo a da conversa;
+    em atendimento, modo paciente; senão (ou "Outro assunto"), segue como venda."""
+    estado = ctx.estado
+    rotulo = str(argumentos.get("botao") or "").strip().casefold()
+    ficha = next(
+        (f for f in estado.fichas if (f["nome"] or "Atendimento").casefold() == rotulo),
+        None,
+    )
+    if ficha is None and rotulo != OUTRO_ASSUNTO.casefold():
+        return Efeito(
+            nota_ao_modelo=f'"{rotulo}" não é um dos atendimentos: pergunte de novo de quem é.'
+        )
+    est.registrar_campos(estado, **{QUAL_ATENDIMENTO: None})
+    estado.modo = "venda"
+    if ficha is None:
+        return Efeito(nota_ao_modelo="É outro assunto: siga como com uma pessoa nova.")
+    estado.fichas = [ficha]
+    estado.nome = ficha["nome"] or estado.nome
+    if ficha["em_atendimento"]:
+        return Efeito(nova_etapa=("terapia", "paciente"))
+    return Efeito(
+        nota_ao_modelo=f"É sobre {ficha['nome'] or 'esse atendimento'}, que não está em "
+        "terapia agora: siga a identificação."
+    )
+
+
+ESCOLHA = Ferramenta(
+    schema(
+        "como_botao",
+        "Ela respondeu por escrito de qual atendimento se trata: o nome, ou Outro assunto.",
+        {"botao": {"type": "string", "description": "o nome, como no botão"}},
+        ("botao",),
+    ),
+    escolher_atendimento,
+)

@@ -25,7 +25,8 @@ class Contexto:
 @dataclass
 class Efeito:
     falas: list[tuple[str, Botoes | None]] = field(default_factory=list)
-    nova_etapa: str | tuple[str, str] | None = None  # etapa do fluxo, ou (fluxo, etapa)
+    # Etapa do fluxo, ou (fluxo, etapa); (None, None) volta a conversa ao começo (sem fluxo).
+    nova_etapa: str | tuple[str | None, str | None] | None = None
     nota_ao_modelo: str | None = None  # o modelo escreve a fala a partir disto
     chamar_coordenadora: tuple[str, str] | None = None  # (motivo, resumo)
 

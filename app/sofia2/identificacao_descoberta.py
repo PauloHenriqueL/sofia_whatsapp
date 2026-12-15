@@ -171,7 +171,9 @@ async def enviar_ponte(ctx: Contexto, argumentos: dict) -> Efeito:
     O turno troca o horário pela apresentação."""
     estado = ctx.estado
     if estado.para_quem == SI:
-        est.registrar_campos(estado, aviso_60_dias=True)
+        est.registrar_campos(
+            estado, aviso_60_dias=True, data_descoberta=agora().date().isoformat()
+        )
     seguinte = _pedir_disponibilidade(estado)
     nome = "descoberta.ponte" if estado.para_quem == SI else "descoberta.ponte_outra"
     seguinte.falas.insert(0, _fala_fixa(nome))

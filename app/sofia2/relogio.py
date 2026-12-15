@@ -14,6 +14,11 @@ FUSO = ZoneInfo("America/Sao_Paulo")
 ABERTURA = time(9)
 FECHAMENTO = time(21)
 SEM_HORARIO = frozenset({"crise", "risco"})
+# Nome do mês sem depender do locale do servidor (que não é pt_BR).
+MESES = (
+    "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+    "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+)
 
 
 def agora() -> datetime:

@@ -3,8 +3,9 @@
 Lê horários livres e perfis no Hamilton, escolhe até 3 pela ordem da escolha e monta
 `horario.lista`. Busca sem horário não manda lista (o modelo pede outros dias); as duas
 contam como rodada, e depois da terceira sem escolha a coordenadora é chamada.
-`como_botao` reserva no Hamilton o horário escolhido e manda `horario.reservado`; se ele
-acabou de ser ocupado, busca de novo com a mesma disponibilidade.
+`como_botao` reserva no Hamilton o horário escolhido, manda `horario.reservado` e pede o
+aviso de paciente novo ao terapeuta (`modo_equipe`); se o horário acabou de ser ocupado,
+busca de novo com a mesma disponibilidade.
 """
 
 import re
@@ -108,7 +109,10 @@ async def registrar_disponibilidade(
     campos = estado.campos_fluxo
     if campos.get("_rodadas_horario", 0) >= RODADAS:
         return Busca([], (), (), chamar_coordenadora=True)
-    perfis = await cliente.perfis_terapeutas()
+    anterior = campos.get("_terapeuta_anterior")  # troca: quem atendia fica fora
+    perfis = [
+        p for p in await cliente.perfis_terapeutas() if p["terapeuta_id"] != anterior
+    ]
     opcoes = escolher_horarios(
         perfis,
         await cliente.horarios_livres(),
@@ -256,6 +260,11 @@ async def _como_botao(ctx: Contexto, argumentos: dict) -> Efeito:
             chamar_coordenadora=("outro", "o cadastro ou a marcação no Hamilton falhou")
         )
     est.registrar_campos(ctx.estado, horario_escolhido=opcao, marcacao=marcacao)
+    # modo_equipe importa este módulo: no topo, import circular
+    from app.sofia2 import modo_equipe
+
+    modo_equipe.marcar_aviso(ctx.estado, marcacao, opcao.get("homem_mulher"))
+    await modo_equipe.avisar_paciente_novo(ctx, None, agora())
     return Efeito(
         falas=_reservado(ctx.estado, marcacao, opcao.get("homem_mulher")),
         nova_etapa="marcado",

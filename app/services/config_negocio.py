@@ -178,6 +178,14 @@ CAMPOS: dict[str, Campo] = {
         "Vai na apresentação da Sofia-2. <em>Em branco, a bolha das avaliações não sai.</em>",
         "automacoes",
     ),
+    "link_google": Campo(
+        "Sofia-2: link para deixar avaliação da Allos no Google",
+        "",
+        "texto",
+        "Vai no pedido de avaliação dos contatos de acompanhamento (depois da primeira sessão "
+        "e aos 60 dias). <em>Em branco, o pedido de avaliação não sai.</em>",
+        "automacoes",
+    ),
     "link_tabela_honorarios": Campo(
         "Sofia-2: link da tabela de honorários do CFP",
         "https://site.cfp.org.br/servicos/tabela-de-honorarios/",
@@ -280,7 +288,7 @@ CAMPOS: dict[str, Campo] = {
         "texto",
         "Nome do template aprovado na Meta que avisa o terapeuta de que um paciente "
         "não pagou a 1ª mensalidade. Recebe o primeiro nome do terapeuta como {{1}} e "
-        "tem um botão \"Ver\". <em>Em branco, o botão \"Avisar terapeuta\" fica desligado.</em>",
+        'tem um botão "Ver". <em>Em branco, o botão "Avisar terapeuta" fica desligado.</em>',
         "valores",
     ),
     "template_inicio_contato": Campo(

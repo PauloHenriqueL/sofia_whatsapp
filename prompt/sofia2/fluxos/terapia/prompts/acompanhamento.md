@@ -49,6 +49,7 @@ Os nomes são provisórios.
 - `como_botao`: faz o que o toque faria. Botões: os dos contatos, mais Me chama depois e Prefiro não.
 - `programar_retomada`: o dia em que ela pediu para ser chamada.
 - `registrar_nota`: quando ela escreve um número de 1 a 10 em vez de tocar na lista.
+- `pular_pergunta`: quando ela não responde à pergunta pendente, não quer responder, ou responde com palavras no lugar da nota: o contato segue sem esse dado, e a pergunta não se repete.
 - `registrar_problema`: a descrição do problema e se ele ainda atrapalha o atendimento.
 - `chamar_coordenadora`: quando o problema, ou o motivo da saída, é sobre a conduta de alguém da equipe, ou quando o problema ainda atrapalha o atendimento, com o motivo `problema` (o contato segue); e no pedido de devolução, com o motivo `devolucao` (prompt da voz da terapia).
 - `outro_assunto`: fecha o contato e passa a mensagem adiante (modo paciente, ou o começo da conversa para quem não está em terapia na Allos).
