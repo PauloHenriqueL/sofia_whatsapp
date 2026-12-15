@@ -174,16 +174,15 @@ async def registrar_formulacao(ctx: Contexto, argumentos: dict) -> Efeito:
 
 
 async def enviar_ponte(ctx: Contexto, argumentos: dict) -> Efeito:
-    """Ponte fixa; para quem escreve, ela avisa do contato dos 60 dias (`aviso_60_dias`).
-    O turno troca o horário pela apresentação."""
+    """Ponte fixa e única (`descoberta.ponte`); o turno troca o horário pela apresentação.
+    Para quem escreve, marca o contato dos 60 dias (`aviso_60_dias`, `data_descoberta`)."""
     estado = ctx.estado
     if estado.para_quem == SI:
         est.registrar_campos(
             estado, aviso_60_dias=True, data_descoberta=agora().date().isoformat()
         )
     seguinte = _pedir_disponibilidade(estado)
-    nome = "descoberta.ponte" if estado.para_quem == SI else "descoberta.ponte_outra"
-    seguinte.falas.insert(0, _fala_fixa(nome))
+    seguinte.falas.insert(0, _fala_fixa("descoberta.ponte"))
     return seguinte
 
 
