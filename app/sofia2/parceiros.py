@@ -221,7 +221,7 @@ async def enviar_ponte(ctx: Contexto, argumentos: dict) -> Efeito:
                 "paga uma parte pelo parceiro; a cobrança da parte ainda não existe na Sofia-2",
             ),
         )
-    seguinte = pagamento_dados._entrar_nos_dados(ctx.estado, confirmado=False)
+    seguinte = pagamento_dados._entrar_nos_dados(ctx.estado)
     seguinte.falas.insert(0, ponte)
     return seguinte
 

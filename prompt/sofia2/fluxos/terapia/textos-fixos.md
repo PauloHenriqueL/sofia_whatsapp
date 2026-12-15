@@ -436,7 +436,7 @@ Bolha 2, quando não tem o nome:
 
 ### `pagamento.recebido` · a revisar na implementação
 
-**Quando:** o pagamento cai com a janela de 24 h fechada, e a conversa ainda espera por ele: quem mandou comprovante e já seguiu para os dados, com o pagamento em conferência, não recebe. **Modelo da Meta:** `pagamento_recebido` (utilidade). Leva a primeira bolha do `dados.abertura`, que é onde a confirmação do pagamento é dita, uma vez só; depois do toque, ou de qualquer resposta, segue só o pedido dos dados.
+**Quando:** o pagamento cai com a janela de 24 h fechada, e a conversa ainda espera por ele: quem mandou comprovante e já seguiu para os dados, com o pagamento em conferência, não recebe. **Modelo da Meta:** `pagamento_recebido` (utilidade). A confirmação do pagamento é dita aqui; depois do toque, ou de qualquer resposta, segue só o pedido dos dados.
 **Botão:** [Vamos lá]
 
 > Oi, {{nome}}! Aqui é a Sofia, da Allos. Recebi o seu pagamento. Agora só faltam uns dados, e aí a gente acha o seu horário.
@@ -447,15 +447,7 @@ Bolha 2, quando não tem o nome:
 
 ### `dados.abertura` · a revisar na implementação, com a primeira bolha aprovada
 
-**Quando:** logo depois do pagamento. Duas bolhas: a frase aprovada e o pedido do que o Hamilton precisa e ainda não tem.
-
-Bolha 1, aprovada:
-
-> Recebi o seu pagamento. Agora só faltam uns dados, e aí a gente acha o seu horário.
-
-"Recebi o seu pagamento." só sai quando o pagamento foi confirmado. Quando ele ainda está em conferência (a pessoa mandou comprovante e ele não apareceu no Asaas), a bolha começa em "Agora só faltam uns dados". Quando o `pagamento_recebido` já saiu, a bolha 1 não sai.
-
-Bolha 2, o pedido: tudo o que falta numa pergunta só, na ordem da lista da equipe, que ainda vai ser fechada; o que a conversa já tem não é pedido de novo, e, se não falta nada, a bolha 2 não sai e o resumo vem em seguida. Nome e CPF de quem paga vêm do checkout do Asaas; quando outra pessoa pagou, o nome do checkout é o dela, e o nome completo de quem faz a terapia entra no pedido. Outra pessoa pagou quando o primeiro nome do checkout não é o de quem faz a terapia; sem checkout (pagamento em conferência), o nome completo também entra no pedido. Com o que se sabe hoje:
+**Quando:** logo depois do pagamento, sem frase de abertura (a frase "Recebi o seu pagamento. Agora só faltam uns dados…" saiu em 15/12). O pedido: tudo o que falta numa pergunta só, na ordem da lista da equipe, que ainda vai ser fechada; o que a conversa já tem não é pedido de novo, e, se não falta nada, a bolha 2 não sai e o resumo vem em seguida. Nome e CPF de quem paga vêm do checkout do Asaas; quando outra pessoa pagou, o nome do checkout é o dela, e o nome completo de quem faz a terapia entra no pedido. Outra pessoa pagou quando o primeiro nome do checkout não é o de quem faz a terapia; sem checkout (pagamento em conferência), o nome completo também entra no pedido. Com o que se sabe hoje:
 
 Para quem procura para si (a idade vem da identificação; esta só sai se faltar):
 

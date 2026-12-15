@@ -253,7 +253,7 @@ async def conferir_pagamento(ctx: Contexto, argumentos: dict) -> Efeito:
         pagamento="em_conferencia",
         _reconferir_pagamento_em=(agora() + RECONFERENCIA).isoformat(),
     )
-    seguinte = _entrar_nos_dados(estado, confirmado=False)
+    seguinte = _entrar_nos_dados(estado)
     seguinte.falas.insert(0, (textos()["comprovante.em_conferencia"].bolhas[0], None))
     return seguinte
 
@@ -265,7 +265,7 @@ async def confirmar_pagamento(ctx: Contexto) -> Efeito:
     est.registrar_campos(estado, pagamento="confirmado", _reconferir_pagamento_em=None)
     if ja_seguiu:
         return Efeito()
-    return _entrar_nos_dados(estado, confirmado=True)
+    return _entrar_nos_dados(estado)
 
 
 async def reconferir_pagamento(ctx: Contexto) -> Efeito:
@@ -288,7 +288,7 @@ async def reconferir_pagamento(ctx: Contexto) -> Efeito:
 
 
 def _pedido(estado) -> str | None:
-    """Bolha 2 de `dados.abertura`: tudo o que falta numa pergunta só."""
+    """`dados.abertura`: tudo o que falta numa pergunta só."""
     falta_nome = not estado.campos_fluxo.get("nome_completo")
     falta_idade = estado.idade is None
     if not (falta_nome or falta_idade):
@@ -298,9 +298,9 @@ def _pedido(estado) -> str | None:
     )
     if estado.para_quem == SI:
         if not falta_nome:
-            return bolhas[1]
-        return bolhas[2] if falta_idade else bolhas[2].replace(" e a sua idade", "")
-    return bolhas[3] if falta_idade else bolhas[3].replace(" e a idade", "")
+            return bolhas[0]
+        return bolhas[1] if falta_idade else bolhas[1].replace(" e a sua idade", "")
+    return bolhas[2] if falta_idade else bolhas[2].replace(" e a idade", "")
 
 
 def _resumo(estado) -> str:
@@ -348,13 +348,8 @@ def _proximo_dado(estado) -> Efeito:
     return Efeito(falas=[_fala(estado, _resumo(estado), _bot(TUDO_CERTO, CORRIGIR))])
 
 
-def _entrar_nos_dados(estado, confirmado: bool) -> Efeito:
-    """`dados.abertura`: "Recebi o seu pagamento." só com o pagamento confirmado."""
-    abertura = textos()["dados.abertura"].bolhas[0]
-    if not confirmado:
-        abertura = abertura.removeprefix("Recebi o seu pagamento. ")
+def _entrar_nos_dados(estado) -> Efeito:
     seguinte = _proximo_dado(estado)
-    seguinte.falas.insert(0, (abertura, None))
     seguinte.nova_etapa = "dados"
     return seguinte
 
