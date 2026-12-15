@@ -1,10 +1,12 @@
-"""Agendador: quando sai o lembrete da etapa e a retomada combinada, e quais já venceram.
+"""Agendador: quando sai o lembrete da etapa e a retomada combinada, e quais já venceram;
+e a resposta à conferência de vaga das faixas, 5 minutos depois do toque.
 
-Só calcula e consulta; quem envia é outro código. Tudo no fuso de São Paulo
+O lembrete e a retomada só são calculados e consultados; quem os envia é outro código. Tudo no fuso de São Paulo
 (`relogios.md`; especificação do núcleo, Lembrete a quem parou de responder e Retomada
 combinada).
 """
 
+import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
@@ -13,7 +15,10 @@ from typing import Literal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.sofia2 import relogio
+from app.models import Conversa
+from app.services.hamilton_client import HamiltonError
+from app.sofia2 import faixas, relogio, turno
+from app.sofia2.efeito import Contexto
 from app.sofia2.etapas import FLUXOS, Etapa, etapa_de
 from app.sofia2.modelos import EstadoConversa
 
@@ -25,6 +30,8 @@ DIA_DO_SALARIO = 10
 # 23 h caem de madrugada); serve só para o banco descartar o que certamente não venceu.
 _MAIS_CEDO = timedelta(hours=11)
 _TETO_POR_CHAMADA = 200
+
+logger = logging.getLogger(__name__)
 
 Retomada = Literal["amanha", "semana", "mes", "dia"]
 
@@ -130,3 +137,40 @@ async def vencidos(
         if not lembrete_bloqueado(e, etapa_de(e, fluxos)) and em <= agora:
             achados.append(Vencido(e.conversa_id, "lembrete", em))
     return sorted(achados, key=lambda v: v.em)
+
+
+async def responder_verificacoes_de_faixa(
+    db: AsyncSession, hamilton, agora: datetime | None = None
+) -> int:
+    """Responde `faixas.verificando` nas conversas com `_verificar_faixa_em` vencido e
+    envia as falas; devolve quantas respondeu. Falha do Hamilton fica para a próxima rodada."""
+    from app.routers import webhook  # o webhook importa o turno: no topo, import circular
+
+    agora = agora or relogio.agora()
+    estados = (
+        await db.execute(
+            select(EstadoConversa).where(
+                EstadoConversa.campos_fluxo["_verificar_faixa_em"].as_string().is_not(None),
+                EstadoConversa.na_coordenadora_desde.is_(None),
+            )
+        )
+    ).scalars().all()
+    respondidas = 0
+    for estado in estados:
+        if datetime.fromisoformat(estado.campos_fluxo["_verificar_faixa_em"]) > agora:
+            continue
+        conversa = await db.get(Conversa, estado.conversa_id)
+        ctx = Contexto(session=db, conversa=conversa, estado=estado, hamilton=hamilton)
+        try:
+            efeito = await faixas.responder_verificacao(ctx, agora)
+        except HamiltonError:
+            logger.warning("Conferência de vaga da conversa %s falhou", estado.conversa_id)
+            continue
+        falas = await turno.aplicar_efeito(ctx, efeito, "responder_verificacao")
+        await db.commit()
+        for texto, botoes in falas:
+            await webhook._enviar_em_bolhas(
+                db, conversa, conversa.numero_whatsapp, texto, botoes=botoes
+            )
+        respondidas += 1
+    return respondidas

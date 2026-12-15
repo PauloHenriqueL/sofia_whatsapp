@@ -25,6 +25,7 @@ from app.services import (
     encaminhamento,
     escalation,
     ferias,
+    hamilton_client,
     inicio_contato,
     lembretes_terapeutas,
     llm_client,
@@ -42,6 +43,9 @@ from app.services import (
     transcricao,
     whatsapp_client,
 )
+from app.sofia2 import estado as estado_sofia2
+from app.sofia2 import turno
+from app.sofia2.efeito import Contexto
 from app.utils import mascarar_telefone
 
 logger = logging.getLogger(__name__)
@@ -1162,6 +1166,14 @@ async def _responder_turno(session, conversa, numero: str, crise: bool = False) 
             await _avisar_escalada_uma_vez(session, conversa, numero)
             return
 
+    if contato.na_lista(numero, "numeros_sofia2"):
+        await _responder_sofia2(session, conversa, numero, crise)
+    else:
+        await _responder_sofia_atual(session, conversa, numero)
+
+
+async def _responder_sofia_atual(session, conversa, numero: str) -> None:
+    """Turno da Sofia de hoje: uma chamada ao LLM e o envio em bolhas."""
     resposta = await processar_turno_bot(session, conversa)
     await session.commit()
     if resposta is not None:  # None: ex. round-trip pós-tool sem fala final
@@ -1177,6 +1189,20 @@ async def _responder_turno(session, conversa, numero: str, crise: bool = False) 
     if getattr(conversa, "_cadastro_novo_neste_turno", False):
         conversa._cadastro_novo_neste_turno = False
         await pesquisa.iniciar_entrada(session, conversa)
+
+
+async def _responder_sofia2(session, conversa, numero: str, crise: bool = False) -> None:
+    """Turno da Sofia nova, só para os celulares de teste (`numeros_sofia2`)."""
+    ctx = Contexto(
+        session=session,
+        conversa=conversa,
+        estado=await estado_sofia2.obter_ou_criar(session, conversa.id),
+        hamilton=hamilton_client.get_hamilton_client(),
+    )
+    falas = await turno.responder(ctx, llm_client.get_llm_client(), crise)
+    await session.commit()
+    for texto, botoes in falas:
+        await _enviar_em_bolhas(session, conversa, numero, texto, botoes=botoes)
 
 
 async def _enviar_bolha(numero: str, bolha: str, botoes) -> dict:

@@ -18,6 +18,7 @@ PADROES = (
     "nucleo/fatos-da-allos.md",
     "nucleo/prompts/*.md",
     "fluxos/*/textos-fixos.md",
+    "fluxos/*/argumentos.md",
     "fluxos/*/prompts/*.md",
 )
 

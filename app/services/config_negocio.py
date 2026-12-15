@@ -171,6 +171,34 @@ CAMPOS: dict[str, Campo] = {
     # perdia a marca e virava lead — triagem, follow-up "ainda tem interesse?" e a
     # Sofia dizendo "ficou registrado" sobre pagamento que ela não registra (caso
     # da Amanda, 23/11). Agora só vale para os números listados aqui.
+    "link_google_notas": Campo(
+        "Sofia-2: link das avaliações da Allos no Google",
+        "https://maps.app.goo.gl/vXxJWsNxTCGSLbhGA",
+        "texto",
+        "Vai na apresentação da Sofia-2. <em>Em branco, a bolha das avaliações não sai.</em>",
+        "automacoes",
+    ),
+    "link_playlist": Campo(
+        "Sofia-2: link da playlist de vídeos",
+        "",
+        "texto",
+        "Usado na decisão e nas objeções. <em>Em branco, a frase dos vídeos não sai.</em>",
+        "automacoes",
+    ),
+    "link_tabela_honorarios": Campo(
+        "Sofia-2: link da tabela de honorários do CFP",
+        "https://site.cfp.org.br/servicos/tabela-de-honorarios/",
+        "texto",
+        "Argumento das objeções. <em>Em branco, o argumento não é usado.</em>",
+        "automacoes",
+    ),
+    "link_crp": Campo(
+        "Sofia-2: link da inscrição no CRP",
+        "",
+        "texto",
+        "Argumento das objeções. <em>Em branco, o argumento não é usado.</em>",
+        "automacoes",
+    ),
     "numeros_modo_teste": Campo(
         "Modo teste: celulares da equipe atendidos como paciente",
         "",
@@ -179,6 +207,16 @@ CAMPOS: dict[str, Campo] = {
         "por vírgula, ex.: (31) 98888-7777, (31) 97777-6666. Só esses números perdem a "
         "marca de terapeuta. <em>Em branco, o modo teste fica desligado. Ao tirar um "
         "número da lista, ele volta a ser terapeuta na próxima mensagem.</em>",
+        "automacoes",
+    ),
+    "numeros_sofia2": Campo(
+        "Sofia nova: celulares atendidos em teste",
+        "",
+        "texto",
+        "Celulares separados por vírgula, ex.: (31) 98888-7777. Só esses números são "
+        "atendidos pela Sofia nova, ainda em teste; todos os outros seguem com a Sofia de "
+        "hoje. Celular de terapeuta precisa estar também no modo teste. "
+        "<em>Em branco, a Sofia nova fica desligada.</em>",
         "automacoes",
     ),
     "preco_terapia_mensal": Campo(
