@@ -44,9 +44,8 @@ PACIENTE, QUEM_MARCOU = "paciente", "quem_marcou"
 MAIORIDADE = 18
 ADIAR_ALEM_DE = timedelta(days=14)
 RECONFERENCIA = timedelta(minutes=15)
-SESSAO_DA_FAIXA = {200: 50, 150: 35}  # a revisar: `preco.valores_faixa`
+SESSAO_DA_FAIXA = {200: "50", 150: "37,50"}  # mensalidade ÷ 4 sessões
 _BOTAO_DA_FAIXA = {faixa: botao for botao, faixa in faixas.FAIXA_DO_BOTAO.items()}
-_PIX = "{pix}"
 _PEDIR_PAGADOR = (
     "Forma de pagar registrada. Peça, numa mensagem só, o nome completo, o CPF e o CEP de "
     "quem vai pagar (pode ser outra pessoa) e registre com registrar_pagador. Não repita o CPF."
@@ -152,15 +151,9 @@ async def _botao_pagamento(ctx: Contexto, argumentos: dict) -> Efeito:
 
 
 def _falas_do_link(forma: str, entrega: dict) -> list[tuple[str, None]]:
-    """Cartão: o link no texto. Pix: o texto aponta para o copia e cola, na bolha seguinte."""
-    texto = textos()[f"pagamento.link_{forma}"]
-    if entrega["link"]:
-        return [(texto.renderizar({"link": entrega["link"]})[0], None)]
-    (bolha,) = texto.renderizar({"link": _PIX})
-    return [
-        (bolha.replace(f"o link: {_PIX}.", "o Pix copia e cola, logo abaixo."), None),
-        (entrega["pix_copia_e_cola"], None),
-    ]
+    """Texto do Alan; no Pix, o lugar do link leva o copia e cola do Asaas."""
+    link = entrega["link"] or entrega["pix_copia_e_cola"]
+    return [(b, None) for b in textos()[f"pagamento.link_{forma}"].renderizar({"link": link})]
 
 
 async def registrar_pagador(ctx: Contexto, argumentos: dict) -> Efeito:
