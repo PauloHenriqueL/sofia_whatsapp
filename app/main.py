@@ -15,7 +15,17 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import settings
 from app.logging_config import configurar_logging
-from app.routers import api, auth, health, links, pagamentos, painel, tasks, webhook
+from app.routers import (
+    api,
+    auth,
+    health,
+    links,
+    pagamentos,
+    painel,
+    privacidade,
+    tasks,
+    webhook,
+)
 
 configurar_logging()
 logger = logging.getLogger(__name__)
@@ -110,6 +120,7 @@ app.include_router(
     links.router
 )  # /l/{slug} e /api/links/{slug} — públicas (quem abre é o paciente)
 app.include_router(tasks.router)
+app.include_router(privacidade.router)  # /privacidade — pública (link no aviso de IA)
 
 
 _STATIC = Path(__file__).resolve().parent / "static"

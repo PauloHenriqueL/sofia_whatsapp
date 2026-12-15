@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Privacidade · Allos</title>
+  {# Página PÚBLICA, fora do base.html: o base.html traz o manifesto e o service worker
+     do painel, e o navegador ofereceria instalar o painel a quem abre a política.
+     Texto: página de detalhes aprovada em 14/12/2026 (`atualizacao_alan`, nucleo/lgpd.md,
+     seção 2, item 4), com os dados de quem paga das decisões do Asaas de 14 e 15/12. #}
+  <meta name="theme-color" content="#008888">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/allos.css?v=20261202a">
+  <style>
+    .priv { max-width: 720px; margin: 0 auto; padding: 40px 22px 64px; line-height: 1.65; font-size: 16px; }
+    .priv-marca { display: block; height: 40px; width: auto; margin-bottom: 30px; }
+    .priv h1 { font-size: 30px; line-height: 1.2; margin-bottom: 18px; }
+    .priv h2 { font-family: var(--font-display); font-weight: 700; font-size: 20px; margin: 42px 0 12px; }
+    .priv .abre { font-size: 18px; font-weight: 600; }
+    .priv p, .priv li { color: var(--text-primary); }
+    .priv ol { padding-left: 22px; }
+    .priv li { margin-bottom: 8px; }
+    .priv a { color: var(--teal-600); }
+    .priv-caixa { background: var(--bg-card); border: 1px solid var(--border-default); border-left: 4px solid var(--teal-500); border-radius: 14px; padding: 20px 24px; margin: 30px 0; box-shadow: var(--shadow-card); }
+    .priv-caixa-titulo { display: block; font-size: 13px; letter-spacing: .06em; color: var(--teal-600); margin-bottom: 10px; }
+    .priv-caixa ol { margin: 0; }
+    .priv-rodape { margin-top: 42px; color: var(--text-secondary); font-size: 14px; }
+    @media (max-width: 480px) {
+      .priv { padding: 28px 18px 48px; font-size: 15.5px; }
+      .priv h1 { font-size: 25px; }
+    }
+  </style>
+</head>
+<body>
+<main class="priv">
+  <img class="priv-marca" src="/static/marca/allos-teal.png" alt="Allos">
+
+  <h1>O que a Sofia faz com o que você conta</h1>
+
+  <p class="abre">A Sofia é a assistente virtual da Allos, uma inteligência artificial. O trabalho dela é um só: ajudar você a encontrar com quem fazer terapia — aqui na Allos ou em outro lugar.</p>
+
+  <p>Procurar terapia é confiar algo importante a alguém. Por isso, na Allos, levar os seus dados a sério quer dizer três coisas:</p>
+  <ol>
+    <li><strong>Usar só o que ajuda você</strong> a encontrar com quem fazer terapia.</li>
+    <li><strong>Deixar você decidir</strong> o quanto conta.</li>
+    <li><strong>Escolher o caminho que mais protege você</strong>, mesmo quando ele custa mais.</li>
+  </ol>
+  <p>Esta página mostra, sem juridiquês, como isso funciona na prática. Os detalhes jurídicos ficam no fim, pra quem quiser.</p>
+
+  <div class="priv-caixa">
+    <strong class="priv-caixa-titulo">O QUE A ALLOS NUNCA FAZ COM OS SEUS DADOS</strong>
+    <ol>
+      <li><strong>Vender.</strong> A Allos é uma associação sem fins lucrativos e não ganha dinheiro com dados — nem quer ganhar.</li>
+      <li><strong>Passar pro seu terapeuta o que você contou pra Sofia antes de começar a terapia.</strong> Ele recebe só o seu nome, o seu contato e o horário. A sua história, quem conta é você, do seu jeito.</li>
+      <li><strong>Pedir o contato de amigos ou familiares seus.</strong> Se você indicar a Allos a alguém, procurar a gente é decisão dessa pessoa.</li>
+    </ol>
+  </div>
+
+  <h2>Você decide o quanto conta</h2>
+  <p>Contar o que te traz é uma escolha sua, não uma condição pra ser atendido. Se preferir não falar, é só tocar em <em>Só pelo horário</em>, e a Sofia encontra alguém pelo horário que você tem. Se contar e depois mudar de ideia, pode pedir pra apagar.</p>
+  <p>E, se preferir falar com uma pessoa, é só pedir pra Sofia, a qualquer momento. Ela passa a conversa pra nossa equipe.</p>
+
+  <h2>O que a Sofia usa, e pra quê</h2>
+  <p>A Sofia só pergunta o que ajuda a encontrar quem vai te atender. Cada coisa tem um motivo:</p>
+  <ol>
+    <li><strong>Pra te ajudar a escolher:</strong> o seu nome, a sua idade, o que você procura e pra quem. Se você topar as perguntas, também o que te traz, o que é importante pra você em quem vai te atender e duas notas rápidas sobre como você está. Com isso, ela te ajuda a escolher entre as nossas opções ou te indica um lugar fora da Allos, se for melhor pra você.</li>
+    <li><strong>Pra marcar e cobrar:</strong> o seu contato e os horários em que você pode. Pra gerar a cobrança e a nota fiscal, a Sofia pede o nome completo, o CPF e o CEP de quem paga. O CPF fica escondido na conversa guardada e vai só pro sistema interno da Allos e pro Asaas. O pagamento é feito no app do seu banco ou na página do Asaas, e a Sofia não vê os dados do seu cartão.</li>
+    <li><strong>Pra saber como você está:</strong> depois da primeira sessão, a Sofia pergunta como foi. Se você conversou com ela sobre o que te traz, ela volta uns dois meses depois, mesmo que você tenha começado em outro lugar. Se não estiver dando certo, ela te ajuda a trocar de terapeuta ou a encontrar outra opção. Se não quiser essas mensagens, é só dizer.</li>
+    <li><strong>Pra melhorar o atendimento:</strong> a equipe acompanha números — quantas pessoas começaram, como estão depois de dois meses, quais indicações deram certo. Sempre sem nome, porque, pra melhorar, a gente não precisa saber quem você é.</li>
+    <li><strong>Pra te proteger:</strong> se a Sofia perceber que a sua vida está em risco, ela avisa a nossa equipe na hora.</li>
+  </ol>
+
+  <h2>Quem vê o quê</h2>
+  <ol>
+    <li><strong>Seu terapeuta:</strong> o seu nome, o seu contato e o horário. Se uma mensalidade ficar em aberto, ele, o supervisor dele e a coordenação ficam sabendo.</li>
+    <li><strong>Nossa coordenação:</strong> a conversa, quando precisa cuidar do seu atendimento. Por exemplo, quando você pede pra falar com uma pessoa ou pede a devolução, ou numa emergência.</li>
+    <li><strong>Mais ninguém</strong> lê a sua conversa sem motivo. E todo acesso fica registrado, pra nenhum passar despercebido.</li>
+  </ol>
+
+  <h2>Por onde os seus dados passam</h2>
+  <p>Pra Sofia funcionar, algumas empresas participam da conversa. Cada escolha aqui foi feita pensando em proteger você.</p>
+  <ol>
+    <li><strong>OpenAI:</strong> a inteligência artificial que escreve as respostas da Sofia e transcreve os áudios. <strong>A gente escolheu que a sua conversa seja processada na União Europeia, mesmo pagando mais por isso.</strong> Lá a proteção de dados é das mais rigorosas do mundo, e a ANPD, a autoridade brasileira, reconhece essa proteção como equivalente à nossa. E a gente não autoriza a OpenAI a treinar os modelos dela com o que você escreve.</li>
+    <li><strong>Render:</strong> os servidores onde ficam a conversa e o sistema interno da Allos. Pelo mesmo motivo, eles também ficam na Europa, na Alemanha.</li>
+    <li><strong>WhatsApp, da Meta:</strong> onde a conversa acontece. O contrato com a Meta segue as cláusulas aprovadas pela ANPD.</li>
+    <li><strong>Asaas:</strong> o pagamento, no Brasil. Recebe o nome, o CPF e o CEP de quem paga.</li>
+    <li><strong>WebmaniaBR:</strong> a emissão da nota fiscal, no Brasil, com os dados de quem paga.</li>
+    <li><strong>O sistema interno da Allos:</strong> o seu cadastro, o horário e os dados de quem paga.</li>
+  </ol>
+
+  <h2>Por quanto tempo</h2>
+  <p>A gente guarda cada coisa só enquanto ela serve a você, ou enquanto a lei manda.</p>
+  <ol>
+    <li><strong>A conversa</strong>, inclusive o que você contou nas perguntas: 6 meses depois da sua última mensagem — tempo pra você voltar sem precisar contar tudo de novo. Depois, sobram só números, sem nome.</li>
+    <li><strong>Áudios:</strong> apagados assim que viram texto; o que não dá pra transformar em texto, assim que a coordenadora da clínica escuta.</li>
+    <li><strong>Fila de espera:</strong> enquanto você estiver nela.</li>
+    <li><strong>Cadastro e pagamento:</strong> 5 anos depois do fim do atendimento, porque a lei exige.</li>
+    <li><strong>Registros técnicos do sistema</strong>, sem o texto das mensagens: 30 dias.</li>
+  </ol>
+
+  <h2>Os seus direitos</h2>
+  <p>Os dados são seus. A qualquer momento, você pode:</p>
+  <ol>
+    <li>saber quais dados seus a Allos tem e receber uma cópia;</li>
+    <li>corrigir o que estiver errado;</li>
+    <li>pedir pra apagar, inclusive só o que contou nas perguntas, sem perder o atendimento;</li>
+    <li>saber com quem a gente compartilha;</li>
+    <li>levar os seus dados pra outro serviço;</li>
+    <li>pedir que alguém da equipe reveja uma escolha da Sofia, como o terapeuta indicado;</li>
+    <li>reclamar na ANPD.</li>
+  </ol>
+  <p><strong>Como pedir:</strong> escreva pra Sofia (por exemplo, "quero apagar meus dados") ou mande um e-mail pro Victor, nosso encarregado de dados (<a href="mailto:victor.abdallah@allos.org.br">victor.abdallah@allos.org.br</a>). A gente responde em até 15 dias. Só não dá pra apagar antes do prazo o que a lei manda guardar, como o cadastro e o pagamento.</p>
+
+  <h2>Se a terapia é pra outra pessoa</h2>
+  <p>O que você contar sobre ela serve só pra encontrar quem vai atendê-la.</p>
+  <ol>
+    <li><strong>Adulto:</strong> a terapia só começa se ele quiser. Se não quiser, a gente apaga os dados dele.</li>
+    <li><strong>Criança ou adolescente:</strong> quem conversa com a gente é o responsável.</li>
+  </ol>
+  <p>Se você tem menos de 18 anos e procura terapia pra você, a Sofia pede que o seu responsável entre em contato. Se ninguém seguir, a conversa é apagada.</p>
+  <p>Se outra pessoa paga a terapia, a gente guarda o nome, o CPF e o CEP dela só pra cobrança e pra nota fiscal, pelo mesmo prazo do cadastro e do pagamento.</p>
+
+  <h2>Quem cuida disso</h2>
+  <p><strong>Associação Allos</strong> · CNPJ 50.990.346/0001-52 · Rua Rio Negro, 1048, Barroca, Belo Horizonte (MG)</p>
+  <p><strong>Encarregado de dados:</strong> Victor Abdallah Rogana · <a href="mailto:victor.abdallah@allos.org.br">victor.abdallah@allos.org.br</a></p>
+
+  <h2>Pra quem quiser os detalhes jurídicos</h2>
+  <p>Bases legais na LGPD (Lei nº 13.709/2018):</p>
+  <ol>
+    <li>Ajudar a escolher, acompanhar como você está e indicar outro lugar: tutela da saúde, em procedimento de serviço de saúde (art. 11, II, f).</li>
+    <li>Identificação, marcação, cobrança, fila e contato depois da primeira sessão: execução do atendimento contratado e procedimentos anteriores a ele, a seu pedido (art. 7º, V).</li>
+    <li>Emissão da nota fiscal e guarda do cadastro e do pagamento: cumprimento de obrigação legal (arts. 7º, II, e 16, I).</li>
+    <li>Emergência: proteção da vida (art. 11, II, e).</li>
+    <li>Melhoria do atendimento: só dados anonimizados (arts. 12 e 16, IV).</li>
+    <li>Transferência internacional: para a União Europeia, com decisão de adequação da ANPD (Resolução CD/ANPD nº 32/2026); para a Meta, com as cláusulas-padrão contratuais da ANPD (Resolução CD/ANPD nº 19/2024).</li>
+  </ol>
+
+  <h2>Se algo mudar</h2>
+  <p>Se a gente mudar o jeito de usar o que você conta, avisa antes, na conversa.</p>
+
+  <p class="priv-rodape"><em>Última atualização: 15 de dezembro de 2026</em></p>
+</main>
+</body>
+</html>
