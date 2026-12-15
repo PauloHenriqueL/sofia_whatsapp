@@ -67,7 +67,13 @@ O resto da descoberta é escrito pelo modelo (prompt da descoberta). O texto das
 
 ### `descoberta.ponte`
 
-**Quando:** fecha a descoberta, no lugar da ponte escrita pelo modelo (decisão de 15/12); a apresentação vem logo depois.
+**Quando:** fecha a descoberta quando a terapia é para quem escreve, no lugar da ponte escrita pelo modelo (decisão de 15/12); avisa que a Sofia volta para saber como a pessoa está (contato dos 60 dias). A apresentação vem logo depois.
+
+> Com isso, já tenho uma noção de quem na equipe faz mais sentido. E, de vez em quando, eu volto aqui pra saber como você está. Mas antes vou te contar rapidinho quem somos:
+
+### `descoberta.ponte_outra`
+
+**Quando:** no lugar de `descoberta.ponte`, quando a terapia é para outra pessoa (sem notas nem contato dos 60 dias com quem escreve).
 
 > Com isso, já tenho uma noção de quem na equipe faz mais sentido, mas antes vou te contar rapidinho quem somos:
 
