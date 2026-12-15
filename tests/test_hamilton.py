@@ -185,3 +185,41 @@ class TestAvaliacoesPendentes:
 
         await cliente.avaliacoes_pendentes(incluir_enviadas=True)
         assert pedidos[1].method == "GET"
+
+
+class TestPortasSofia2:
+    @pytest.mark.asyncio
+    async def test_le_horarios_livres_e_perfis(self):
+        import httpx
+
+        pedidos = []
+
+        def hamilton(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/token/"):
+                return httpx.Response(200, json={"access": "t"})
+            pedidos.append(request)
+            return httpx.Response(200, json=[{"terapeuta_id": 3}])
+
+        cliente = hamilton_client.HamiltonClient(
+            client=httpx.AsyncClient(transport=httpx.MockTransport(hamilton))
+        )
+        assert await cliente.horarios_livres(clinica="2") == [{"terapeuta_id": 3}]
+        assert await cliente.perfis_terapeutas() == [{"terapeuta_id": 3}]
+        assert pedidos[0].url.path == "/api/v1/sofia2/horarios-livres/"
+        assert dict(pedidos[0].url.params) == {"clinica": "2"}
+        assert pedidos[1].url.path == "/api/v1/sofia2/terapeutas/perfis/"
+
+    @pytest.mark.asyncio
+    async def test_erro_do_hamilton_vira_hamilton_error(self):
+        import httpx
+
+        def hamilton(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/token/"):
+                return httpx.Response(200, json={"access": "t"})
+            return httpx.Response(404)
+
+        cliente = hamilton_client.HamiltonClient(
+            client=httpx.AsyncClient(transport=httpx.MockTransport(hamilton))
+        )
+        with pytest.raises(hamilton_client.HamiltonError):
+            await cliente.perfis_terapeutas()
