@@ -43,6 +43,11 @@ python-jose[cryptography]==3.3.0  # JWT (auth painel, futuro)
 bcrypt==5.0.0  # Hashing de senhas (direto, sem passlib — ver app/services/usuarios.py)
 
 # ============================================================================
+# Notificação no celular (Web Push)
+# ============================================================================
+pywebpush==2.0.3
+
+# ============================================================================
 # Logging & Observabilidade
 # ============================================================================
 python-json-logger==2.0.7  # Logs estruturados em JSON

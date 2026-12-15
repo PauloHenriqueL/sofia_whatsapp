@@ -192,6 +192,14 @@ class Settings(BaseSettings):
     # `Settings()` explode no import e NADA sobe, nem os testes.
     api_authentic: str = ""
 
+    # Notificação no celular (Web Push) para quem usa o painel. Desligado por
+    # padrão: com `false` nada é enviado. O par VAPID sai de
+    # `scripts/gerar_chaves_push.py`; o contato é um `mailto:` ou https.
+    push_notificacoes_ativas: bool = False
+    push_vapid_publica: str = ""
+    push_vapid_privada: str = ""
+    push_vapid_contato: str = ""
+
     # Painel
     painel_user: str = "thaina"
     painel_password: str

@@ -416,3 +416,16 @@ class PedidoFerias(Base):
     decidido_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Username de quem deu o parecer no painel.
     decidido_por: Mapped[str | None] = mapped_column(String(50), nullable=True)
+
+
+class InscricaoPush(Base):
+    """Aparelho de alguém do painel que ativou as notificações (Web Push)."""
+
+    __tablename__ = "inscricao_push"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id", ondelete="CASCADE"), index=True)
+    endpoint: Mapped[str] = mapped_column(Text, unique=True)
+    p256dh: Mapped[str] = mapped_column(String(255))
+    auth: Mapped[str] = mapped_column(String(255))
+    criada_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

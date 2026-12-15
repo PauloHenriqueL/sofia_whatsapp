@@ -31,6 +31,7 @@ from app.services import (
     midia,
     pesquisa,
     programadas,
+    push,
     reconhecimento,
     revisao,
     saida,
@@ -818,6 +819,7 @@ async def ingerir_mensagem(mensagem: dict[str, Any]) -> None:
                     com_digitacao=(conversa.modo != "humano" and not conversa.eh_terapeuta),
                 )
             await session.commit()
+            push.disparar(conversa.id)
 
             # 1ª resposta a um contato que a equipe iniciou pelo painel: escalada
             # + alerta. A conversa já está em modo humano (iniciar = assumir), e

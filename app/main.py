@@ -20,6 +20,7 @@ from app.routers import (
     auth,
     health,
     links,
+    notificacoes,
     pagamentos,
     painel,
     privacidade,
@@ -114,6 +115,7 @@ app.include_router(webhook.router)
 app.include_router(auth.router)
 app.include_router(api.router)
 app.include_router(painel.router)
+app.include_router(notificacoes.router)
 app.include_router(pagamentos.router)
 app.include_router(pagamentos.publico)
 app.include_router(

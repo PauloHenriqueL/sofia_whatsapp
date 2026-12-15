@@ -125,6 +125,8 @@ h1 { font-family:var(--font-display); font-weight:700; font-size:27px; letter-sp
 @media (max-width:760px) {
   /* Área de toque de 44px no celular; a topbar tem 60px, cabe. */
   .btn-instalar { min-height:44px; padding:0 15px; }
+  /* O sino sozinho: com o texto o botão estourava a largura da topbar. */
+  .btn-instalar .so-desktop { display:none; }
 }
 @media (max-width:380px) {
   /* Em tela bem estreita a marca quebrava em duas linhas e encostava no botão.
