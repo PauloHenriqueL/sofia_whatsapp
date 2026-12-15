@@ -393,17 +393,13 @@ Bolha 2. Se o Pix Automático não estiver liberado na conta da Allos, o botão 
 
 ### `pagamento.dados_pagador`
 
-**Quando:** depois do toque na forma de pagar (decisão de 15/12). Só nome completo e CPF: o Asaas cria o cliente com eles, e a nota fiscal sai no nome e no CPF de quem paga, sem endereço. Telefone, e-mail, endereço e dados do cartão não são pedidos; a etapa dos dados não pede de novo. O nome que a pessoa já deu não é pedido de novo: o sistema escolhe a bolha pelo que já tem. Se quem paga é outra pessoa, a Sofia pede o nome completo e o CPF dela.
+**Quando:** depois do toque na forma de pagar (decisão de 15/12). Só nome completo e CPF: o Asaas cria o cliente com eles, e a nota fiscal sai no nome e no CPF de quem paga, sem endereço. Telefone, e-mail, endereço e dados do cartão não são pedidos; a etapa dos dados não pede de novo. O nome que a pessoa já deu não é pedido de novo: o sistema escolhe a bolha, e a Sofia não muda o texto. Se quem paga é outra pessoa, a Sofia pede o nome completo e o CPF dela.
 
-Bolha 1, quando já tem o nome completo de quem escreve:
+Bolha 1, quando já tem o nome de quem escreve:
 
 > Pra eu gerar o seu pagamento, me passa o seu CPF?
 
-Bolha 2, quando tem só o primeiro nome (a nota fiscal precisa do nome completo):
-
-> Pra eu gerar o seu pagamento, me passa o seu sobrenome e o CPF?
-
-Bolha 3, quando não tem o nome:
+Bolha 2, quando não tem o nome:
 
 > Pra eu gerar o seu pagamento, me passa o nome completo e o CPF de quem vai pagar?
 

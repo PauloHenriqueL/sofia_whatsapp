@@ -156,10 +156,9 @@ async def _botao_pagamento(ctx: Contexto, argumentos: dict) -> Efeito:
 
 
 def _pedido_do_pagador(estado) -> str:
-    """Só o que falta: o CPF, o sobrenome e o CPF, ou o nome completo e o CPF."""
-    partes = len((estado.nome or "").split())
+    """Com o nome de quem escreve, só o CPF; sem ele, o nome completo e o CPF."""
     bolhas = textos()["pagamento.dados_pagador"].bolhas
-    return bolhas[0] if partes >= 2 else bolhas[1] if partes == 1 else bolhas[2]
+    return bolhas[0] if estado.nome else bolhas[1]
 
 
 def _falas_do_link(forma: str, entrega: dict) -> list[tuple[str, None]]:
@@ -184,11 +183,6 @@ async def registrar_pagador(ctx: Contexto, argumentos: dict) -> Efeito:
     if _reserva_vencida(estado, faixa):
         return await _conferir_vaga_de_novo(ctx, faixa)
     nome = (argumentos.get("nome") or estado.nome or "").strip()
-    if len(nome.split()) < 2:
-        return Efeito(
-            nota_ao_modelo="Nada registrado: a nota fiscal precisa do nome completo de quem "
-            "paga. Peça só o que falta (o sobrenome) e registre com registrar_pagador."
-        )
     pagador = {
         "nome": nome,
         "cpf": re.sub(r"\D", "", argumentos["cpf"]),
@@ -477,8 +471,7 @@ FERRAMENTAS_PAGAMENTO = {
                 "nome": {
                     "type": "string",
                     "description": "nome completo de quem paga. Omita se quem paga é quem "
-                    "escreve e o nome completo dela já é conhecido; se ela deu só o sobrenome, "
-                    "junte ao nome que ela já tinha dado. Se quem paga é outra pessoa, peça o "
+                    "escreve e a Sofia já sabe o nome dela. Se quem paga é outra pessoa, peça o "
                     "nome completo e o CPF dela.",
                 },
                 "cpf": {"type": "string", "description": "11 dígitos"},
