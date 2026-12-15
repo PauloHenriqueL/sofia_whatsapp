@@ -1,12 +1,16 @@
 """Agendador: quando sai o lembrete da etapa e a retomada combinada, e quais já venceram;
-e a resposta à conferência de vaga das faixas, 5 minutos depois do toque.
+e a volta do relógio interno (`rodar_relogio`, chamada a cada minuto por `relogio_interno`).
 
-O lembrete e a retomada só são calculados e consultados; quem os envia é outro código. Tudo no fuso de São Paulo
-(`relogios.md`; especificação do núcleo, Lembrete a quem parou de responder e Retomada
-combinada).
+Em cada volta, no máximo uma ação por conversa: a resposta à conferência de vaga das faixas
+(5 minutos depois do toque), a reconferência do comprovante, a consulta da mensalidade aberta,
+a pendência de quem pagou e não terminou, as retomadas da decisão e o lembrete da etapa. O que
+já saiu fica marcado no estado (`lembrete_etapa_em` e campos com "_"), para não sair de novo.
+Tudo no fuso de São Paulo (`relogios.md`; especificação do núcleo, Lembrete a quem parou de
+responder e Retomada combinada; da terapia, etapas 6, 9 e 11).
 """
 
 import logging
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
@@ -15,12 +19,26 @@ from typing import Literal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.database import async_session
 from app.models import Conversa
+from app.services import contato, conversation, inicio_contato, serializacao, whatsapp_client
 from app.services.hamilton_client import HamiltonError
-from app.sofia2 import faixas, relogio, turno
-from app.sofia2.efeito import Contexto
+from app.sofia2 import (
+    aviso_decisao,
+    cobranca_hamilton,
+    faixas,
+    horario,
+    objecoes,
+    pagamento_dados,
+    relogio,
+    turno,
+)
+from app.sofia2 import estado as est
+from app.sofia2.efeito import Botoes, Contexto, Efeito
 from app.sofia2.etapas import FLUXOS, Etapa, etapa_de
+from app.sofia2.identificacao_descoberta import OUTRA
 from app.sofia2.modelos import EstadoConversa
+from app.sofia2.textos import textos
 
 ESPERA_LEMBRETE = timedelta(hours=23)
 JANELA_WHATSAPP = timedelta(hours=24)
@@ -30,10 +48,15 @@ DIA_DO_SALARIO = 10
 # 23 h caem de madrugada); serve só para o banco descartar o que certamente não venceu.
 _MAIS_CEDO = timedelta(hours=11)
 _TETO_POR_CHAMADA = 200
+RETOMADA_1 = timedelta(minutes=40)
+CONSULTA_DA_MENSALIDADE = timedelta(minutes=2)
+ESPERA_PENDENCIA = timedelta(hours=24)
+MODELO_PAGAMENTO_RECEBIDO = "pagamento_recebido"
 
 logger = logging.getLogger(__name__)
 
 Retomada = Literal["amanha", "semana", "mes", "dia"]
+Falas = list[tuple[str, Botoes | None]]
 
 
 @dataclass(frozen=True)
@@ -139,38 +162,291 @@ async def vencidos(
     return sorted(achados, key=lambda v: v.em)
 
 
-async def responder_verificacoes_de_faixa(
-    db: AsyncSession, hamilton, agora: datetime | None = None
-) -> int:
-    """Responde `faixas.verificando` nas conversas com `_verificar_faixa_em` vencido e
-    envia as falas; devolve quantas respondeu. Falha do Hamilton fica para a próxima rodada."""
+def _quando(campos: dict, chave: str) -> datetime | None:
+    valor = campos.get(chave)
+    return _com_fuso(datetime.fromisoformat(valor)) if valor else None
+
+
+def _sem_lembrete(estado: EstadoConversa) -> bool:
+    """Quando o lembrete (e as retomadas da decisão) não saem; a coordenadora fica de fora
+    antes, em `_cuidar`."""
+    return bool(estado.retomada_em or estado.nao_vai_seguir_em)
+
+
+def _com_nome(bolha: str, nome: str | None) -> str:
+    """Sem o nome, "Oi, {{nome}}!" vira "Oi!" e "{{nome}}, ficou" vira "Ficou"."""
+    if nome:
+        return bolha.replace("{{nome}}", nome.split()[0])
+    bolha = bolha.replace(", {{nome}}!", "!")
+    return re.sub(r"^\{\{nome\}\}, (\w)", lambda m: m[1].upper(), bolha)
+
+
+def _fala(nome: str, estado: EstadoConversa, **valores) -> tuple[str, Botoes | None]:
+    """O texto fixo com os botões dele; com duas citações, a segunda é para outra pessoa."""
+    texto = textos()[nome]
+    bolha = texto.bolhas[1 if len(texto.bolhas) > 1 and estado.para_quem == OUTRA else 0]
+    bolha = _com_nome(bolha, estado.nome)
+    valores.setdefault("paciente", estado.campos_fluxo.get("paciente"))
+    for marcador, valor in valores.items():
+        bolha = bolha.replace(f"{{{{{marcador}}}}}", str(valor))
+    return bolha, [(b, b) for b in texto.botoes] or None
+
+
+def _versao_da_frase(estado: EstadoConversa, nome: str) -> str:
+    """A versão com a frase "ajudo mesmo fora da Allos" enquanto ela a ouviu menos de duas vezes."""
+    if objecoes._ouviu_a_frase(estado):
+        return f"{nome}_sem_frase"
+    objecoes._contar_frase(estado)
+    return nome
+
+
+def _falas_do_lembrete(estado: EstadoConversa) -> Falas | None:
+    """O lembrete da etapa em que ela parou; None sem pergunta pendente."""
+    campos = estado.campos_fluxo
+    if estado.fluxo is None:
+        return [_fala("lembrete.geral", estado)]
+    if estado.fluxo != "terapia":
+        return None
+    etapa = estado.etapa
+    if etapa == "aviso":
+        return [
+            _fala("lembrete.geral", estado),
+            aviso_decisao._texto_do_aviso(estado, "aviso.escolha"),
+        ]
+    if etapa == "descoberta":
+        return [_fala("lembrete.geral", estado)]
+    if etapa == "objecoes":
+        if campos.get("_pitch_feito"):
+            return [_fala("valor.lembrete_fechamento", estado)]
+        if campos.get("_ouviu_fora") and not campos.get("objecoes"):
+            return [_fala("valor.lembrete_motivo", estado)]
+        texto, botoes = _fala(_versao_da_frase(estado, "objecoes.lembrete"), estado)
+        if estado.para_quem == OUTRA:
+            texto = texto.replace(
+                "onde você vai começar sua terapia",
+                f"onde {campos.get('paciente')} vai começar a terapia",
+            )
+        return [(texto, botoes)]
+    if etapa == "faixas":
+        if campos.get("fila") or campos.get("_verificar_faixa_em") or campos.get("faixa") == 100:
+            return None
+        nome = "valor.lembrete_faixas" if campos.get("_pitch_feito") else "valor.lembrete_motivo"
+        return [_fala(nome, estado)]
+    if etapa == "pagamento":
+        if link := campos.get("_link_pagamento"):
+            return [_fala("pagamento.lembrete_link", estado, link=link)]
+        return [_fala("pagamento.lembrete_forma", estado, valor=campos.get("valor"))]
+    if etapa == "dados":
+        return [
+            _fala("dados.lembrete", estado),
+            *pagamento_dados._proximo_dado(estado).falas,
+        ]
+    if etapa == "horario":
+        if opcoes := campos.get("_opcoes_horario"):
+            texto, _ = _fala("horario.lembrete_lista", estado)
+            return [(texto, [(f"hor_{i}", horario._rotulo(o)) for i, o in enumerate(opcoes)])]
+        return [_fala("horario.lembrete_disponibilidade", estado)]
+    return None
+
+
+def _momento_do_lembrete_da_etapa(estado: EstadoConversa, ultima: datetime) -> datetime:
+    """A regra das 23 h; no pagamento das faixas, no máximo às 18h do dia em que a reserva vence."""
+    momento = momento_do_lembrete(ultima)
+    reserva = estado.campos_fluxo.get("reserva")
+    if estado.etapa == "pagamento" and reserva and estado.campos_fluxo.get("faixa"):
+        vence = datetime.fromisoformat(reserva["ate"]).astimezone(relogio.FUSO).date()
+        momento = min(momento, datetime.combine(vence, HORA_FALLBACK, tzinfo=relogio.FUSO))
+    return momento
+
+
+async def _responder_faixa(ctx: Contexto, ate: datetime | None, agora: datetime) -> Falas | None:
+    quando = _quando(ctx.estado.campos_fluxo, "_verificar_faixa_em")
+    if not quando or quando > agora:
+        return None
+    efeito = await faixas.responder_verificacao(ctx, agora)
+    return await turno.aplicar_efeito(ctx, efeito, "responder_verificacao")
+
+
+async def _conferir_pagamento(ctx: Contexto, ate: datetime | None, agora: datetime) -> Falas | None:
+    """A reconferência do comprovante (15 min) e, na etapa do pagamento, a consulta da
+    mensalidade a cada 2 min: a Sofia não recebe aviso do Asaas. Caiu com a janela fechada,
+    sai o modelo `pagamento_recebido`, só das 9h às 21h."""
+    estado, campos = ctx.estado, ctx.estado.campos_fluxo
+    reconferir = _quando(campos, "_reconferir_pagamento_em")
+    if reconferir and reconferir <= agora:
+        efeito = await pagamento_dados.reconferir_pagamento(ctx)
+        return await turno.aplicar_efeito(ctx, efeito, "reconferir_pagamento")
+    consultada = _quando(campos, "_mensalidade_consultada_em")
+    janela = inicio_contato.janela_aberta(ate, agora)
+    if (
+        estado.etapa != "pagamento"
+        or not campos.get("_mensalidade")
+        or campos.get("pagamento") == "confirmado"
+        or (consultada and consultada + CONSULTA_DA_MENSALIDADE > agora)
+        or not (janela or relogio.pode_enviar(quando=agora))
+    ):
+        return None
+    est.registrar_campos(estado, _mensalidade_consultada_em=agora.isoformat())
+    try:
+        situacao = await cobranca_hamilton.consultar_mensalidade(
+            ctx.hamilton, campos["_mensalidade"]
+        )
+    except HamiltonError:
+        return []
+    if not situacao["pago"]:
+        return []
+    falas = await turno.aplicar_efeito(
+        ctx, await pagamento_dados.confirmar_pagamento(ctx), "confirmar_pagamento"
+    )
+    if janela:
+        return falas
+    est.registrar_campos(estado, _pagamento_recebido_em=agora.isoformat())
+    await ctx.session.commit()
+    nome = estado.nome.split()[0] if estado.nome else "tudo bem"
+    resposta = await whatsapp_client.enviar_template(
+        ctx.conversa.numero_whatsapp, MODELO_PAGAMENTO_RECEBIDO, [nome], botoes=["Vamos lá"]
+    )
+    await conversation.registrar_mensagem_enviada(
+        ctx.session,
+        ctx.conversa,
+        _com_nome(textos()["pagamento.recebido"].bolhas[0], estado.nome),
+        tipo="template",
+        whatsapp_message_id=whatsapp_client.id_da_resposta(resposta),
+    )
+    return []
+
+
+async def _pagou_e_nao_terminou(
+    ctx: Contexto, ate: datetime | None, agora: datetime
+) -> Falas | None:
+    """Sem resposta 24 h depois do lembrete dos dados ou do horário (ou do `pagamento_recebido`),
+    pendência da coordenadora. A janela já fechou: nada vai para a pessoa."""
+    estado, campos = ctx.estado, ctx.estado.campos_fluxo
+    marcos = [
+        m
+        for m in (estado.lembrete_etapa_em, _quando(campos, "_pagamento_recebido_em"))
+        if m
+    ]
+    if (
+        estado.etapa not in ("dados", "horario")
+        or campos.get("pagamento") != "confirmado"
+        or campos.get("_pendencia_pagou_em")
+        or not marcos
+        or _sem_lembrete(estado)
+    ):
+        return None
+    marco = max(_com_fuso(m) for m in marcos)
+    if agora < marco + ESPERA_PENDENCIA or (ate and ate - JANELA_WHATSAPP > marco):
+        return None
+    est.registrar_campos(estado, _pendencia_pagou_em=agora.isoformat())
+    efeito = Efeito(
+        chamar_coordenadora=("pagou_e_nao_terminou", f"pagou e parou na etapa {estado.etapa}")
+    )
+    await turno.aplicar_efeito(ctx, efeito, "pagou_e_nao_terminou")
+    return []
+
+
+async def _retomar_decisao(ctx: Contexto, ate: datetime | None, agora: datetime) -> Falas | None:
+    """Duas no total: 40 min e 23 h depois da última mensagem dela; a que ficou para trás
+    (app fora do ar) não sai antes da seguinte."""
+    estado = ctx.estado
+    feitas = estado.campos_fluxo.get("_retomadas_decisao", 0)
+    if (
+        (estado.fluxo, estado.etapa) != ("terapia", "decisao")
+        or feitas >= 2
+        or _sem_lembrete(estado)
+        or not inicio_contato.janela_aberta(ate, agora)
+    ):
+        return None
+    ultima = ate - JANELA_WHATSAPP
+    if agora >= momento_do_lembrete(ultima):
+        est.registrar_campos(estado, _retomadas_decisao=2)
+        return [_fala(_versao_da_frase(estado, "decisao.retomada_2"), estado)]
+    if feitas == 0 and agora >= ultima + RETOMADA_1:
+        est.registrar_campos(estado, _retomadas_decisao=1)
+        return [_fala("decisao.retomada_1", estado)]
+    return None
+
+
+async def _lembrar_etapa(ctx: Contexto, ate: datetime | None, agora: datetime) -> Falas | None:
+    """Um só por etapa (`mudar_etapa` zera `lembrete_etapa_em`), dentro da janela de 24 h."""
+    estado = ctx.estado
+    if (
+        estado.lembrete_etapa_em
+        or estado.etapa == "decisao"
+        or _sem_lembrete(estado)
+        or not inicio_contato.janela_aberta(ate, agora)
+        or agora < _momento_do_lembrete_da_etapa(estado, ate - JANELA_WHATSAPP)
+    ):
+        return None
+    falas = _falas_do_lembrete(estado)
+    if falas:
+        estado.lembrete_etapa_em = agora
+    return falas
+
+
+_PASSOS = (
+    _responder_faixa,
+    _conferir_pagamento,
+    _pagou_e_nao_terminou,
+    _retomar_decisao,
+    _lembrar_etapa,
+)
+
+
+async def _cuidar(conversa_id: int, hamilton, agora: datetime) -> None:
+    """O primeiro passo que tem o que fazer: grava, faz commit e só então envia."""
     from app.routers import webhook  # o webhook importa o turno: no topo, import circular
 
-    agora = agora or relogio.agora()
-    estados = (
-        await db.execute(
-            select(EstadoConversa).where(
-                EstadoConversa.campos_fluxo["_verificar_faixa_em"].as_string().is_not(None),
-                EstadoConversa.na_coordenadora_desde.is_(None),
+    async with async_session() as db:
+        conversa = await db.get(Conversa, conversa_id)
+        estado = (
+            await db.execute(
+                select(EstadoConversa).where(EstadoConversa.conversa_id == conversa_id)
             )
-        )
-    ).scalars().all()
-    respondidas = 0
-    for estado in estados:
-        if datetime.fromisoformat(estado.campos_fluxo["_verificar_faixa_em"]) > agora:
-            continue
-        conversa = await db.get(Conversa, estado.conversa_id)
+        ).scalar_one()
+        if estado.na_coordenadora_desde or conversa.modo == "humano":
+            return
+        ate = await inicio_contato.janela_ate(db, conversa)
         ctx = Contexto(session=db, conversa=conversa, estado=estado, hamilton=hamilton)
-        try:
-            efeito = await faixas.responder_verificacao(ctx, agora)
-        except HamiltonError:
-            logger.warning("Conferência de vaga da conversa %s falhou", estado.conversa_id)
-            continue
-        falas = await turno.aplicar_efeito(ctx, efeito, "responder_verificacao")
-        await db.commit()
-        for texto, botoes in falas:
-            await webhook._enviar_em_bolhas(
-                db, conversa, conversa.numero_whatsapp, texto, botoes=botoes
+        for passo in _PASSOS:
+            falas = await passo(ctx, ate, agora)
+            if falas is None:
+                continue
+            await db.commit()
+            for texto, botoes in falas:
+                await webhook._enviar_em_bolhas(
+                    db, conversa, conversa.numero_whatsapp, texto, botoes=botoes
+                )
+            return
+
+
+async def rodar_relogio(hamilton, agora: datetime | None = None) -> None:
+    """Uma volta, só nas conversas da Sofia-2 cujo número está em `numeros_sofia2`. Conversa
+    com turno em andamento (lock do webhook ocupado) fica para a volta seguinte; falha numa
+    conversa não para as outras e vai ao log só com o id dela."""
+    agora = agora or relogio.agora()
+    async with async_session() as db:
+        conversas = (
+            await db.execute(
+                select(Conversa.id, Conversa.numero_whatsapp)
+                .join(EstadoConversa, EstadoConversa.conversa_id == Conversa.id)
+                .where(
+                    EstadoConversa.na_coordenadora_desde.is_(None),
+                    Conversa.modo != "humano",
+                )
             )
-        respondidas += 1
-    return respondidas
+        ).all()
+    for conversa_id, numero in conversas:
+        if not contato.na_lista(numero, "numeros_sofia2"):
+            continue
+        lock = serializacao.lock_da_conversa(numero)
+        if lock.locked():
+            continue
+        try:
+            async with lock:
+                await _cuidar(conversa_id, hamilton, agora)
+        except Exception as exc:  # noqa: BLE001 — uma conversa não para o relógio
+            logger.error(
+                "Relógio da Sofia-2: conversa %s falhou (%s)", conversa_id, type(exc).__name__
+            )

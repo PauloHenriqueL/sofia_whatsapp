@@ -68,7 +68,11 @@ async def lifespan(app: FastAPI):
 
     llm_client.ao_bloquear_conta = escalation.avisar_conta_bloqueada
     llm_client.ao_recuperar_conta = escalation.avisar_conta_recuperada
+    from app.sofia2 import relogio_interno
+
+    relogio = relogio_interno.iniciar()
     yield
+    relogio.cancel()
     logger.info("Sofia encerrada")
 
 
