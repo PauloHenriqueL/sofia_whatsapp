@@ -1,4 +1,5 @@
-"""Tabelas do núcleo da Sofia-2: estado da conversa, eventos do funil e avisos já tratados."""
+"""Tabelas do núcleo da Sofia-2: estado da conversa, eventos do funil, avisos já tratados
+e versões dos prompts e textos editadas no painel."""
 
 from datetime import datetime
 
@@ -8,6 +9,7 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
+    Text,
     UniqueConstraint,
     func,
 )
@@ -77,3 +79,19 @@ class AvisoTratado(Base):
     origem: Mapped[str] = mapped_column(String(20))
     aviso_id: Mapped[str] = mapped_column(String(200))
     tratado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PromptVersao(Base):
+    """Uma linha a cada edição no painel; a mais recente da chave é a que vale.
+    `conteudo` NULL é "voltar ao arquivo". `hash_arquivo` é o do arquivo na hora da
+    edição: diferente do atual quer dizer que o arquivo mudou depois."""
+
+    __tablename__ = "sofia2_prompt_versao"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    chave: Mapped[str] = mapped_column(String(80), index=True)
+    tipo: Mapped[str] = mapped_column(String(10))
+    conteudo: Mapped[str | None] = mapped_column(Text)
+    autor: Mapped[str] = mapped_column(String(100))
+    hash_arquivo: Mapped[str] = mapped_column(String(64))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

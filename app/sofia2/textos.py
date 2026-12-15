@@ -2,6 +2,8 @@
 
 A fonte é `prompt/sofia2/`, copiada do pacote `sofia-nova` por `scripts/copiar_textos_sofia2.py`.
 Texto fora das regras é erro na carga, com o nome do texto, e não em tempo de conversa.
+`textos()` e `carregar_prompts` usam a versão editada no painel quando há uma
+(`definir_editados`, alimentado por `edicao.py`); `carregar_textos` e `fontes` leem só o arquivo.
 
 Formato de `textos-fixos.md` ("Como ler cada texto"): um título com o nome entre
 crases (`### \\`grupo.nome\\``, de nível 2 a 4) abre o texto; título sem crase no
@@ -16,6 +18,7 @@ import re
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
+from typing import NamedTuple
 
 RAIZ_REPOSITORIO = Path(__file__).resolve().parents[2]
 RAIZ_PACOTE = RAIZ_REPOSITORIO / "prompt" / "sofia2"
@@ -105,7 +108,37 @@ def _montar(nome: str, linhas: list[str], bolhas: list[str]) -> TextoFixo:
     )
 
 
-def _textos_do_arquivo(arquivo: Path) -> list[TextoFixo]:
+class Fonte(NamedTuple):
+    """O texto como está no arquivo: `tipo` é "prompt" ou "texto"; `grupo`, a pasta (nucleo, terapia...)."""
+
+    tipo: str
+    grupo: str
+    conteudo: str
+
+
+def montar_texto(nome: str, conteudo: str) -> TextoFixo:
+    linhas = conteudo.splitlines()
+    return _montar(nome, linhas, _citacoes(linhas))
+
+
+def _so_a_citacao(linhas: list[str], indice: int) -> str:
+    """As linhas da seção sem as citações dos outros nomes do mesmo título."""
+    ficam, bloco, dentro = [], -1, False
+    for linha in linhas:
+        citacao = linha.startswith(">")
+        if citacao and not dentro:
+            bloco += 1
+        dentro = citacao
+        if not citacao or bloco == indice:
+            ficam.append(linha)
+    return "\n".join(ficam)
+
+
+def _limpo(conteudo: str) -> str:
+    return re.sub(r"\n---\s*$", "", conteudo.strip()).strip()
+
+
+def _textos_do_arquivo(arquivo: Path) -> list[tuple[str, str]]:
     secoes: list[tuple[list[str], list[str]]] = []
     for linha in arquivo.read_text(encoding="utf-8").splitlines():
         if titulo := _TITULO.match(linha):
@@ -120,17 +153,14 @@ def _textos_do_arquivo(arquivo: Path) -> list[TextoFixo]:
                 raise TextoInvalido(
                     f"{nome}: nome fora do padrão grupo.nome ({arquivo.name})"
                 )
-        if not nomes:
-            continue
-        bolhas = _citacoes(linhas)
         if len(nomes) == 1:
-            textos.append(_montar(nomes[0], linhas, bolhas))
-        elif len(bolhas) == len(nomes):
-            textos += [_montar(n, linhas, [b]) for n, b in zip(nomes, bolhas, strict=True)]
-        else:
-            raise TextoInvalido(
-                f"{' e '.join(nomes)}: {len(nomes)} nomes e {len(bolhas)} textos"
-            )
+            textos.append((nomes[0], _limpo("\n".join(linhas))))
+        elif len(nomes) > 1:
+            if (bolhas := len(_citacoes(linhas))) != len(nomes):
+                raise TextoInvalido(
+                    f"{' e '.join(nomes)}: {len(nomes)} nomes e {bolhas} textos"
+                )
+            textos += [(n, _limpo(_so_a_citacao(linhas, i))) for i, n in enumerate(nomes)]
     return textos
 
 
@@ -140,19 +170,72 @@ def arquivos_de_textos(raiz: Path = RAIZ_PACOTE) -> list[Path]:
     )
 
 
-def carregar_textos(raiz: Path = RAIZ_PACOTE) -> dict[str, TextoFixo]:
-    textos: dict[str, TextoFixo] = {}
+def _textos_do_pacote(raiz: Path) -> dict[str, Fonte]:
+    fontes: dict[str, Fonte] = {}
     for arquivo in arquivos_de_textos(raiz):
-        for texto in _textos_do_arquivo(arquivo):
-            if texto.nome in textos:
-                raise TextoInvalido(f"{texto.nome}: nome repetido ({arquivo.name})")
-            textos[texto.nome] = texto
-    return textos
+        for nome, conteudo in _textos_do_arquivo(arquivo):
+            if nome in fontes:
+                raise TextoInvalido(f"{nome}: nome repetido ({arquivo.name})")
+            fontes[nome] = Fonte("texto", arquivo.parent.name, conteudo)
+    return fontes
+
+
+def _prompts_do_pacote(raiz: Path) -> dict[str, Fonte]:
+    fontes = {}
+    arquivos = [*raiz.glob("nucleo/prompts/*.md"), *raiz.glob("fluxos/*/prompts/*.md")]
+    for arquivo in sorted(arquivos):
+        titulo, _, corpo = arquivo.read_text(encoding="utf-8").partition("\n")
+        if not titulo.startswith("# "):
+            raise TextoInvalido(f"{arquivo.name}: a primeira linha não é um título")
+        pasta = arquivo.parent.parent.name
+        fontes[f"{pasta}/{arquivo.stem}"] = Fonte("prompt", pasta, corpo.strip())
+    return fontes
+
+
+def fontes(raiz: Path = RAIZ_PACOTE) -> dict[str, Fonte]:
+    return {**_prompts_do_pacote(raiz), **_textos_do_pacote(raiz)}
+
+
+def carregar_textos(raiz: Path = RAIZ_PACOTE) -> dict[str, TextoFixo]:
+    return {n: montar_texto(n, f.conteudo) for n, f in _textos_do_pacote(raiz).items()}
+
+
+_editados: dict[str, str] = {}
+
+
+def definir_editados(editados: dict[str, str]) -> None:
+    """Troca as versões do painel em uso (chave -> conteúdo); o resto vem do arquivo."""
+    _editados.clear()
+    _editados.update(editados)
+    textos.cache_clear()
+
+
+def validar_edicao(nome: str, conteudo: str, original: str) -> None:
+    """As regras do arquivo e mais o que o código espera do texto: os mesmos botões
+    (o código compara o rótulo), o mesmo número de bolhas e nenhum marcador novo."""
+    novo, antes = montar_texto(nome, conteudo), montar_texto(nome, original)
+    if not novo.bolhas:
+        raise TextoInvalido(f"{nome}: sem nenhuma citação (>), não há o que enviar")
+    if novo.botoes != antes.botoes:
+        raise TextoInvalido(
+            f"{nome}: os botões têm que continuar {' '.join(f'[{b}]' for b in antes.botoes) or 'sem botões'}"
+        )
+    if len(novo.bolhas) != len(antes.bolhas):
+        raise TextoInvalido(
+            f"{nome}: {len(novo.bolhas)} citações; o código espera {len(antes.bolhas)}"
+        )
+    if desconhecidos := novo.marcadores - antes.marcadores:
+        raise TextoInvalido(
+            f"{nome}: marcador desconhecido {', '.join(f'{{{{{m}}}}}' for m in sorted(desconhecidos))}"
+        )
 
 
 @cache
 def textos() -> dict[str, TextoFixo]:
-    return carregar_textos()
+    return {
+        n: montar_texto(n, _editados.get(n, f.conteudo))
+        for n, f in _textos_do_pacote(RAIZ_PACOTE).items()
+    }
 
 
 def carregar_fatos(raiz: Path = RAIZ_PACOTE) -> str:
@@ -177,14 +260,7 @@ def carregar_fatos(raiz: Path = RAIZ_PACOTE) -> str:
 
 def carregar_prompts(link_detalhes: str, raiz: Path = RAIZ_PACOTE) -> dict[str, str]:
     """Chave `fluxo/arquivo` (ou `nucleo/arquivo`); sem a linha do título."""
-    prompts = {}
-    arquivos = [*raiz.glob("nucleo/prompts/*.md"), *raiz.glob("fluxos/*/prompts/*.md")]
-    for arquivo in sorted(arquivos):
-        titulo, _, corpo = arquivo.read_text(encoding="utf-8").partition("\n")
-        if not titulo.startswith("# "):
-            raise TextoInvalido(f"{arquivo.name}: a primeira linha não é um título")
-        pasta = arquivo.parent.parent.name
-        prompts[f"{pasta}/{arquivo.stem}"] = corpo.strip().replace(
-            "{{link_detalhes}}", link_detalhes
-        )
-    return prompts
+    return {
+        chave: _editados.get(chave, f.conteudo).replace("{{link_detalhes}}", link_detalhes)
+        for chave, f in _prompts_do_pacote(raiz).items()
+    }

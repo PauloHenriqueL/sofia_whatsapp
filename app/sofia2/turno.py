@@ -50,7 +50,6 @@ DA_TERAPIA = {
 }
 
 
-@cache
 def _prompts() -> dict[str, str]:
     return carregar_prompts(f"{settings.base_url}/privacidade")
 

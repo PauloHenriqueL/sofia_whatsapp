@@ -23,7 +23,18 @@ from app.services import encaminhamento as encaminhamento_service
 from app.services import ferias as ferias_service
 from app.services import sem_pagamento as sem_pagamento_service
 from app.services import hoje as hoje_service
-from app.services import inicio_contato, metricas, midia, painel, programadas, usuarios, whatsapp_client
+from app.services import (
+    inicio_contato,
+    metricas,
+    midia,
+    painel,
+    programadas,
+    usuarios,
+    whatsapp_client,
+)
+from app.sofia2 import edicao
+from app.sofia2 import textos as textos_sofia2
+from app.sofia2.modelos import PromptVersao
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +61,9 @@ router = APIRouter(
     ],
 )
 
-templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent.parent / "templates"))
+templates = Jinja2Templates(
+    directory=str(Path(__file__).resolve().parent.parent / "templates")
+)
 
 
 # Horário de Brasília. Offset fixo de propósito: o Brasil não tem horário de
@@ -137,13 +150,28 @@ templates.env.filters["nome_anexo"] = midia.nome_para_download
 
 # Cada lista do painel: rota, título e aba (Demanda G — terapeuta tem aba própria).
 LISTAS = {
-    "conversas": {"url": "/painel/conversas", "titulo": "Conversas", "aba": "conversas"},
-    "terapeutas": {"url": "/painel/terapeutas", "titulo": "Terapeutas", "aba": "terapeutas"},
+    "conversas": {
+        "url": "/painel/conversas",
+        "titulo": "Conversas",
+        "aba": "conversas",
+    },
+    "terapeutas": {
+        "url": "/painel/terapeutas",
+        "titulo": "Terapeutas",
+        "aba": "terapeutas",
+    },
 }
 
 
 def _contexto_lista(
-    request: Request, conversas, filtro, busca, ordem, dir_, pagina=1, tem_proxima=False,
+    request: Request,
+    conversas,
+    filtro,
+    busca,
+    ordem,
+    dir_,
+    pagina=1,
+    tem_proxima=False,
     lista: str = "conversas",
 ) -> dict:
     cfg = LISTAS.get(lista, LISTAS["conversas"])
@@ -167,7 +195,9 @@ def _contexto_lista(
 POR_PAGINA = 50
 
 
-async def _pagina_de_conversas(db, filtro, busca, ordem, dir_, pagina: int, lista="conversas"):
+async def _pagina_de_conversas(
+    db, filtro, busca, ordem, dir_, pagina: int, lista="conversas"
+):
     """Uma página da lista + se existe próxima.
 
     Antes o router chamava `listar_conversas` sem `limite` e ficava com o default
@@ -207,7 +237,9 @@ async def pagina_hoje(
     mas ela responde "quem falou com a Sofia", não "o que eu tenho pra fazer" —
     e essa segunda pergunta não tinha tela nenhuma.
     """
-    dados = await hoje_service.montar_hoje(db, pendencias=request.state.pendencias_lista)
+    dados = await hoje_service.montar_hoje(
+        db, pendencias=request.state.pendencias_lista
+    )
     return templates.TemplateResponse(
         "painel_hoje.html",
         {
@@ -263,7 +295,9 @@ _ERROS_RESERVA = {
 }
 
 
-async def _candidatos_com_ferias(db: AsyncSession, candidatos: list[dict]) -> list[dict]:
+async def _candidatos_com_ferias(
+    db: AsyncSession, candidatos: list[dict]
+) -> list[dict]:
     """Os candidatos do Hamilton com as férias pedidas na Sofia (por terapeuta)."""
     ids = [(c.get("terapeuta") or {}).get("id") for c in candidatos]
     return encaminhamento_service.preparar_candidatos(
@@ -291,7 +325,9 @@ async def _contexto_encaminhamento(
         "etiquetas": encaminhamento_service.etiquetas(criterios, abordagens),
         "abordagens": sorted(abordagens.items(), key=lambda a: a[1]),
         "recusa": item.get("ultima_recusa"),
-        "candidatos": await _candidatos_com_ferias(db, resposta.get("candidatos") or []),
+        "candidatos": await _candidatos_com_ferias(
+            db, resposta.get("candidatos") or []
+        ),
         "dias": list(enumerate(encaminhamento_service.DIAS_LONGOS)),
         "erro": _ERROS_RESERVA.get(erro, ""),
     }
@@ -329,20 +365,30 @@ async def buscar_candidatos(
     try:
         item = await encaminhamento_service.item_da_fila(enc_id, cliente)
         if item is None:
-            return Response('<div class="aviso aviso--erro">Este paciente saiu da fila.</div>')
+            return Response(
+                '<div class="aviso aviso--erro">Este paciente saiu da fila.</div>'
+            )
         paciente_id = (item.get("paciente") or {}).get("id")
         criterios = encaminhamento_service.criterios_do_formulario(
-            modalidade, abordagem_id, dia, hora, item.get("criterios") or {})
+            modalidade, abordagem_id, dia, hora, item.get("criterios") or {}
+        )
         await cliente.registrar_pedido_encaminhamento(paciente_id, criterios)
         resposta = await cliente.candidatos_encaminhamento(paciente_id, criterios)
     except hamilton_client.HamiltonError as exc:
         logger.error("Busca de candidatos do encaminhamento %s falhou: %s", enc_id, exc)
-        return Response('<div class="aviso aviso--erro">Não consegui falar com o Hamilton agora.</div>')
-    return templates.TemplateResponse("_candidatos_fragment.html", {
-        "request": request,
-        "enc_id": enc_id,
-        "candidatos": await _candidatos_com_ferias(db, resposta.get("candidatos") or []),
-    })
+        return Response(
+            '<div class="aviso aviso--erro">Não consegui falar com o Hamilton agora.</div>'
+        )
+    return templates.TemplateResponse(
+        "_candidatos_fragment.html",
+        {
+            "request": request,
+            "enc_id": enc_id,
+            "candidatos": await _candidatos_com_ferias(
+                db, resposta.get("candidatos") or []
+            ),
+        },
+    )
 
 
 @router.post("/encaminhamentos/{enc_id}/reservar")
@@ -371,11 +417,17 @@ async def reservar_encaminhamento(
     Não combina com 2ª opção: não há o que o paciente escolher."""
     so_terapeuta_marcado = so_terapeuta.strip().lower() in ("1", "on", "true", "sim")
     if so_terapeuta_marcado and alt_terapeuta_id.strip():
-        return RedirectResponse(f"/painel/encaminhamentos/{enc_id}?erro=so_terapeuta", status_code=303)
+        return RedirectResponse(
+            f"/painel/encaminhamentos/{enc_id}?erro=so_terapeuta", status_code=303
+        )
     alternativa = None
     if alt_terapeuta_id.strip():
-        if not (alt_terapeuta_id.isdigit() and alt_dia_semana.isdigit() and alt_hora_inicio):
-            return RedirectResponse(f"/painel/encaminhamentos/{enc_id}?erro=dados", status_code=303)
+        if not (
+            alt_terapeuta_id.isdigit() and alt_dia_semana.isdigit() and alt_hora_inicio
+        ):
+            return RedirectResponse(
+                f"/painel/encaminhamentos/{enc_id}?erro=dados", status_code=303
+            )
         alternativa = {
             "terapeuta_id": int(alt_terapeuta_id),
             "dia_semana": int(alt_dia_semana),
@@ -396,7 +448,9 @@ async def reservar_encaminhamento(
         except ValueError:
             dia = None
         if dia and encaminhamento_service.em_ferias(dia, ferias_de.get(tid) or []):
-            return RedirectResponse(f"/painel/encaminhamentos/{enc_id}?erro=ferias", status_code=303)
+            return RedirectResponse(
+                f"/painel/encaminhamentos/{enc_id}?erro=ferias", status_code=303
+            )
     cliente = hamilton_client.get_hamilton_client()
     # A última proposta caiu do lado do terapeuta? Então a nova vai com o aviso
     # acolhedor de que foi preciso rever (Thainá, 03/12/2026). Lido antes de
@@ -410,28 +464,41 @@ async def reservar_encaminhamento(
         logger.warning("Encaminhamento %s: não deu para ler a última recusa", enc_id)
     try:
         status, corpo = await cliente.reservar_encaminhamento(
-            enc_id, terapeuta_id, dia_semana, hora_inicio, dat_primeira_sessao or None,
-            alternativa=alternativa)
+            enc_id,
+            terapeuta_id,
+            dia_semana,
+            hora_inicio,
+            dat_primeira_sessao or None,
+            alternativa=alternativa,
+        )
     except hamilton_client.HamiltonError as exc:
         logger.error("Reserva do encaminhamento %s falhou: %s", enc_id, exc)
         return RedirectResponse("/painel/?aviso=hamilton", status_code=303)
     if status != 200:
         codigo = corpo.get("codigo") if status == 409 else "dados"
-        return RedirectResponse(f"/painel/encaminhamentos/{enc_id}?erro={codigo}", status_code=303)
+        return RedirectResponse(
+            f"/painel/encaminhamentos/{enc_id}?erro={codigo}", status_code=303
+        )
     enc = corpo.get("encaminhamento") or {}
     nome = (enc.get("paciente") or {}).get("nome") or "o paciente"
     if so_terapeuta_marcado:
         if not await encaminhamento_service.mandar_so_ao_terapeuta(db, enc):
-            return RedirectResponse("/painel/?aviso=terapeuta_nao_avisado", status_code=303)
+            return RedirectResponse(
+                "/painel/?aviso=terapeuta_nao_avisado", status_code=303
+            )
         terapeuta = ((enc.get("terapeuta") or {}).get("nome")) or "o terapeuta"
-        return RedirectResponse(f"/painel/?so_terapeuta={quote(terapeuta)}", status_code=303)
+        return RedirectResponse(
+            f"/painel/?so_terapeuta={quote(terapeuta)}", status_code=303
+        )
     recado = encaminhamento_service.limpar_recado(recado)
     if not await encaminhamento_service.propor_ao_paciente(
         db, enc, reescolha=reescolha, recado=recado
     ):
         return RedirectResponse("/painel/?aviso=proposta_nao_saiu", status_code=303)
     destino = f"/painel/?proposta={quote(nome)}"
-    conversa = await encaminhamento_service.conversa_do_paciente(db, enc.get("paciente") or {})
+    conversa = await encaminhamento_service.conversa_do_paciente(
+        db, enc.get("paciente") or {}
+    )
     if recado and encaminhamento_service.recado_guardado(conversa):
         destino += "&recado=guardado"
     return RedirectResponse(destino, status_code=303)
@@ -446,7 +513,15 @@ async def _pagina_lista(request, db, lista, filtro, busca, ordem, dir_, feito, p
         "painel_lista.html",
         {
             **_contexto_lista(
-                request, conversas, filtro, busca, ordem, dir_, max(1, pagina), tem_proxima, lista
+                request,
+                conversas,
+                filtro,
+                busca,
+                ordem,
+                dir_,
+                max(1, pagina),
+                tem_proxima,
+                lista,
             ),
             "feito": feito,
         },
@@ -466,7 +541,9 @@ async def pagina_lista(
 ):
     """Todas as conversas: paciente e terapeuta (com etiqueta). A aba Terapeutas
     é o recorte só deles."""
-    return await _pagina_lista(request, db, "conversas", filtro, busca, ordem, dir, feito, pagina)
+    return await _pagina_lista(
+        request, db, "conversas", filtro, busca, ordem, dir, feito, pagina
+    )
 
 
 @router.get("/terapeutas")
@@ -481,7 +558,9 @@ async def pagina_terapeutas(
     db: AsyncSession = Depends(get_db),
 ):
     """Conversas de terapeuta: lembretes, respostas e o que a equipe falou (Demanda G)."""
-    return await _pagina_lista(request, db, "terapeutas", filtro, busca, ordem, dir, feito, pagina)
+    return await _pagina_lista(
+        request, db, "terapeutas", filtro, busca, ordem, dir, feito, pagina
+    )
 
 
 @router.get("/config")
@@ -534,6 +613,80 @@ async def salvar_config(request: Request, db: AsyncSession = Depends(get_db)):
     return RedirectResponse("/painel/config?salvo=1", status_code=303)
 
 
+_GRUPOS_SOFIA2 = {
+    "nucleo": "Núcleo",
+    "terapia": "Terapia",
+    "neuro": "Neuro",
+    "parceiros": "Parceiros",
+}
+
+
+async def _pagina_prompts_sofia2(
+    request: Request,
+    db: AsyncSession,
+    salvo: str = "",
+    erro: str = "",
+    editando: dict | None = None,
+):
+    grupos: dict[str, list] = {g: [] for g in _GRUPOS_SOFIA2}
+    for item in await edicao.itens(db):
+        grupos.setdefault(item.fonte.grupo, []).append(item)
+    return templates.TemplateResponse(
+        "painel_prompts_sofia2.html",
+        {
+            "request": request,
+            "grupos": grupos,
+            "rotulos": _GRUPOS_SOFIA2,
+            "salvo": salvo,
+            "erro": erro,
+            "editando": editando or {},
+            "ancora": _ancora,
+            "aba_ativa": "prompts_sofia2",
+        },
+        status_code=400 if erro else 200,
+    )
+
+
+@router.get("/prompts-sofia2")
+async def pagina_prompts_sofia2(
+    request: Request, salvo: str = "", db: AsyncSession = Depends(get_db)
+):
+    return await _pagina_prompts_sofia2(request, db, salvo=salvo)
+
+
+@router.post("/prompts-sofia2")
+async def salvar_prompt_sofia2(
+    request: Request,
+    chave: str = Form(...),
+    acao: str = Form(...),
+    conteudo: str = Form(""),
+    versao_id: int = Form(0),
+    db: AsyncSession = Depends(get_db),
+):
+    if chave not in textos_sofia2.fontes():
+        raise HTTPException(status_code=404, detail="Texto não encontrado")
+    if acao == "versao":
+        versao = await db.get(PromptVersao, versao_id)
+        if versao is None or versao.chave != chave:
+            raise HTTPException(status_code=404, detail="Versão não encontrada")
+        conteudo = versao.conteudo
+    elif acao == "arquivo":
+        conteudo = None
+    try:
+        await edicao.salvar(db, chave, conteudo, request.session.get("usuario") or "")
+    except textos_sofia2.TextoInvalido as e:
+        return await _pagina_prompts_sofia2(
+            request, db, erro=str(e), editando={"chave": chave, "conteudo": conteudo}
+        )
+    return RedirectResponse(
+        f"/painel/prompts-sofia2?salvo={quote(chave)}#{_ancora(chave)}", status_code=303
+    )
+
+
+def _ancora(chave: str) -> str:
+    return "p-" + chave.replace("/", "-").replace(".", "-")
+
+
 @router.get("/metricas")
 async def pagina_metricas(request: Request, db: AsyncSession = Depends(get_db)):
     m = await metricas.calcular_metricas(db)
@@ -569,7 +722,9 @@ async def pagina_acompanhamento(
 
 
 @router.get("/midia/{midia_id}")
-async def baixar_midia(midia_id: int, download: int = 0, db: AsyncSession = Depends(get_db)):
+async def baixar_midia(
+    midia_id: int, download: int = 0, db: AsyncSession = Depends(get_db)
+):
     """Serve o anexo que o paciente mandou. Exige login (é dado de saúde).
 
     `?download=1` força o "salvar como"; sem isso o navegador exibe inline (a
@@ -609,7 +764,7 @@ async def cobranca_resolvida(conversa_id: int, db: AsyncSession = Depends(get_db
 async def pendencia_resolvida(
     conversa_id: int, tipo: str = Form(...), db: AsyncSession = Depends(get_db)
 ):
-    """"Marcar como resolvido" na fila da tela Hoje. O que cada tipo grava mora
+    """ "Marcar como resolvido" na fila da tela Hoje. O que cada tipo grava mora
     em `hoje.marcar_resolvida`; a conversa nunca é apagada."""
     conversa = await painel.obter_conversa(db, conversa_id)
     if conversa is None:
@@ -617,7 +772,9 @@ async def pendencia_resolvida(
     try:
         await hoje_service.marcar_resolvida(db, conversa, tipo)
     except hoje_service.NaoResolvivel:
-        raise HTTPException(status_code=400, detail="Este item não tem 'marcar como resolvido'")
+        raise HTTPException(
+            status_code=400, detail="Este item não tem 'marcar como resolvido'"
+        )
     return RedirectResponse("/painel/?feito=pendencia_resolvida", status_code=303)
 
 
@@ -628,7 +785,9 @@ async def alerta_resolvido(conversa_id: int, db: AsyncSession = Depends(get_db))
     if conversa is None:
         raise HTTPException(status_code=404, detail="Conversa não encontrada")
     await acompanhamento.marcar_alerta_resolvido(db, conversa)
-    return RedirectResponse("/painel/acompanhamento?feito=alerta_resolvido", status_code=303)
+    return RedirectResponse(
+        "/painel/acompanhamento?feito=alerta_resolvido", status_code=303
+    )
 
 
 @router.post("/conversas/{conversa_id}/alerta-reabrir")
@@ -675,7 +834,15 @@ async def fragment_conversas(
     return templates.TemplateResponse(
         "_conversas_fragment.html",
         _contexto_lista(
-            request, conversas, filtro, busca, ordem, dir, max(1, pagina), tem_proxima, lista
+            request,
+            conversas,
+            filtro,
+            busca,
+            ordem,
+            dir,
+            max(1, pagina),
+            tem_proxima,
+            lista,
         ),
     )
 
@@ -711,7 +878,9 @@ async def pagina_conversa(
     # Stripe fora do ar ou sem chave vira estado "erro"/ausente, nunca 500).
     pagamento_status = None
     if conversa.stripe_ref and stripe_client.configurado():
-        pagamento_status = await pagamentos_service.status_da_referencia(conversa.stripe_ref)
+        pagamento_status = await pagamentos_service.status_da_referencia(
+            conversa.stripe_ref
+        )
 
     return templates.TemplateResponse(
         "painel_conversa.html",
@@ -732,7 +901,9 @@ async def pagina_conversa(
             # promete um silêncio que não acontece.
             "em_pesquisa": conversa.pesquisa_avaliacao_id is not None,
             "em_cobranca": cobranca_service.em_cobranca(conversa),
-            "cobranca_label": cobranca_service.STATUS_LABELS.get(conversa.cobranca_status or ""),
+            "cobranca_label": cobranca_service.STATUS_LABELS.get(
+                conversa.cobranca_status or ""
+            ),
             "janela_ate": janela_ate,
             "janela_aberta": inicio_contato.janela_aberta(janela_ate),
             "pode_responder_pendentes": (
@@ -744,10 +915,13 @@ async def pagina_conversa(
             "contato_aviso": AVISOS_CONTATO.get(contato_msg),
             "encaminhar_aviso": _aviso_encaminhar(encaminhar, faltam),
             "programadas": [
-                _programada_na_tela(p) for p in await programadas.da_conversa(db, conversa)
+                _programada_na_tela(p)
+                for p in await programadas.da_conversa(db, conversa)
             ],
             "programada_aviso": _aviso_programada(programada),
-            "hoje_brasilia": programadas.em_brasilia(programadas.agora_utc()).date().isoformat(),
+            "hoje_brasilia": programadas.em_brasilia(programadas.agora_utc())
+            .date()
+            .isoformat(),
         },
     )
 
@@ -777,7 +951,10 @@ def _programada_na_tela(p) -> dict:
 
 def _aviso_programada(codigo: str) -> dict | None:
     if codigo == "ok":
-        return {"erro": False, "texto": "Mensagem programada. A Sofia manda no dia e hora marcados."}
+        return {
+            "erro": False,
+            "texto": "Mensagem programada. A Sofia manda no dia e hora marcados.",
+        }
     if codigo == "cancelada":
         return {"erro": False, "texto": "Mensagem programada cancelada."}
     if codigo in programadas.ERROS:
@@ -805,12 +982,14 @@ async def programar_mensagem(
     destino = f"/painel/conversas/{conversa_id}/?programada="
     try:
         quando = programadas.de_brasilia(
-            _date.fromisoformat(dia), _time.fromisoformat(hora) if hora else None)
+            _date.fromisoformat(dia), _time.fromisoformat(hora) if hora else None
+        )
     except ValueError:
         return RedirectResponse(destino + "data#programar", status_code=303)
     try:
         await programadas.programar(
-            db, conversa, texto, quando, request.session.get("usuario") or "equipe")
+            db, conversa, texto, quando, request.session.get("usuario") or "equipe"
+        )
     except programadas.ProgramacaoInvalida as exc:
         return RedirectResponse(destino + exc.codigo + "#programar", status_code=303)
     await db.commit()
@@ -827,39 +1006,65 @@ async def cancelar_programada(
     if await programadas.cancelar(db, conversa, programada_id):
         await db.commit()
     return RedirectResponse(
-        f"/painel/conversas/{conversa_id}/?programada=cancelada#programar", status_code=303)
+        f"/painel/conversas/{conversa_id}/?programada=cancelada#programar",
+        status_code=303,
+    )
 
 
 # O que a tela da conversa diz depois de iniciar contato (`?contato=`).
 AVISOS_CONTATO = {
-    "enviado": {"erro": False, "texto": "Convite enviado. Você está com a conversa; "
-                "quando a pessoa responder, ela entra na fila Hoje e chega o alerta."},
+    "enviado": {
+        "erro": False,
+        "texto": "Convite enviado. Você está com a conversa; "
+        "quando a pessoa responder, ela entra na fila Hoje e chega o alerta.",
+    },
     "criado": {"erro": False, "texto": "Contato adicionado e convite enviado."},
-    "existia": {"erro": False, "texto": "Esse número já tinha conversa: abrimos a dele. "
-                "Nada foi enviado ainda."},
-    "erro": {"erro": True, "texto": "O convite não saiu (o WhatsApp recusou). Confira o "
-             "nome do template em Configurações e tente de novo."},
-    "sem_template": {"erro": True, "texto": "Falta o nome do template de início de contato "
-                     "em Configurações."},
+    "existia": {
+        "erro": False,
+        "texto": "Esse número já tinha conversa: abrimos a dele. "
+        "Nada foi enviado ainda.",
+    },
+    "erro": {
+        "erro": True,
+        "texto": "O convite não saiu (o WhatsApp recusou). Confira o "
+        "nome do template em Configurações e tente de novo.",
+    },
+    "sem_template": {
+        "erro": True,
+        "texto": "Falta o nome do template de início de contato " "em Configurações.",
+    },
 }
 
 
-async def _iniciar_e_redirecionar(db, conversa, request: Request, sucesso: str, template: str = ""):
+async def _iniciar_e_redirecionar(
+    db, conversa, request: Request, sucesso: str, template: str = ""
+):
     try:
-        await inicio_contato.iniciar(db, conversa, request.session.get("usuario") or "", template)
+        await inicio_contato.iniciar(
+            db, conversa, request.session.get("usuario") or "", template
+        )
     except inicio_contato.SemTemplate:
         return RedirectResponse(
             f"/painel/conversas/{conversa.id}/?contato=sem_template", status_code=303
         )
     except whatsapp_client.WhatsAppError as exc:
-        logger.error("Convite de início de contato não saiu (conversa %s): %s", conversa.id, exc)
-        return RedirectResponse(f"/painel/conversas/{conversa.id}/?contato=erro", status_code=303)
-    return RedirectResponse(f"/painel/conversas/{conversa.id}/?contato={sucesso}", status_code=303)
+        logger.error(
+            "Convite de início de contato não saiu (conversa %s): %s", conversa.id, exc
+        )
+        return RedirectResponse(
+            f"/painel/conversas/{conversa.id}/?contato=erro", status_code=303
+        )
+    return RedirectResponse(
+        f"/painel/conversas/{conversa.id}/?contato={sucesso}", status_code=303
+    )
 
 
 @router.post("/conversas/{conversa_id}/iniciar-contato")
 async def iniciar_contato(
-    conversa_id: int, request: Request, template: str = Form(""), db: AsyncSession = Depends(get_db)
+    conversa_id: int,
+    request: Request,
+    template: str = Form(""),
+    db: AsyncSession = Depends(get_db),
 ):
     """Manda o convite escolhido e assume a conversa (services/inicio_contato.py)."""
     conversa = await painel.obter_conversa(db, conversa_id)
@@ -903,7 +1108,12 @@ async def criar_novo_contato(
     else:
         try:
             conversa, criada = await inicio_contato.criar_contato(
-                db, nome, numero, tipo == "terapeuta", nota, request.session.get("usuario") or ""
+                db,
+                nome,
+                numero,
+                tipo == "terapeuta",
+                nota,
+                request.session.get("usuario") or "",
             )
         except (inicio_contato.NumeroInvalido, ValueError) as exc:
             erro = str(exc)
@@ -922,7 +1132,9 @@ async def criar_novo_contato(
             status_code=400,
         )
     if not criada:
-        return RedirectResponse(f"/painel/conversas/{conversa.id}/?contato=existia", status_code=303)
+        return RedirectResponse(
+            f"/painel/conversas/{conversa.id}/?contato=existia", status_code=303
+        )
     return await _iniciar_e_redirecionar(db, conversa, request, "criado", template)
 
 
@@ -969,7 +1181,9 @@ async def responder(
             # carregar um arquivo de 500 MB na memória do processo.
             conteudo = await anexo.read(midia.TAMANHO_MAXIMO + 1)
             if len(conteudo) > midia.TAMANHO_MAXIMO:
-                raise HTTPException(status_code=413, detail="Arquivo grande demais (máx. 8 MB)")
+                raise HTTPException(
+                    status_code=413, detail="Arquivo grande demais (máx. 8 MB)"
+                )
             await painel.enviar_anexo_como_thaina(
                 db,
                 conversa,
@@ -980,14 +1194,20 @@ async def responder(
                 responde_a_id=responde_a_id,
             )
         elif texto:
-            await painel.responder_como_thaina(db, conversa, texto, responde_a_id=responde_a_id)
+            await painel.responder_como_thaina(
+                db, conversa, texto, responde_a_id=responde_a_id
+            )
     except whatsapp_client.WhatsAppError:
         logger.error(f"Falha ao enviar resposta da Thainá (conversa {conversa_id})")
 
     mensagens = await painel.carregar_mensagens(db, conversa_id)
     return templates.TemplateResponse(
         "_mensagens_fragment.html",
-        {"request": request, "mensagens": mensagens, "de_terapeuta": conversa.eh_terapeuta},
+        {
+            "request": request,
+            "mensagens": mensagens,
+            "de_terapeuta": conversa.eh_terapeuta,
+        },
     )
 
 
@@ -1026,7 +1246,9 @@ async def devolver_bot(
     conversa = await painel.obter_conversa(db, conversa_id)
     if conversa is None:
         raise HTTPException(status_code=404, detail="Conversa não encontrada")
-    responder_agora = bool(responder) and await painel.tem_mensagem_sem_resposta(db, conversa)
+    responder_agora = bool(responder) and await painel.tem_mensagem_sem_resposta(
+        db, conversa
+    )
     await painel.devolver_ao_bot(db, conversa)
     if responder_agora:
         # "Devolver e responder" (Thainá, 03/12/2026): a Sofia responde o que o
@@ -1090,18 +1312,42 @@ async def cadastrar(conversa_id: int, db: AsyncSession = Depends(get_db)):
 # Resultado do "Enviar para o encaminhamento" (services/encaminhamento.enviar_manual).
 # O redirect leva só o código; o texto mora aqui.
 AVISOS_ENCAMINHAR = {
-    "enviado": (False, "Enviado para o encaminhamento. A pessoa está na fila da aba Hoje, "
-                "e a Sofia voltou a responder nesta conversa."),
-    "refeito": (False, "A proposta que estava em aberto foi cancelada e a pessoa voltou para a "
-                "fila da aba Hoje. Ninguém recebeu mensagem: se o terapeuta tocar no pedido "
-                "antigo, a Sofia diz a ele que o encaminhamento não está mais aberto."),
-    "em_andamento": (False, "Esta pessoa já tem um encaminhamento em andamento. Nada mudou."),
-    "faltam_dados": (True, "Não deu para cadastrar: falta {faltam}. Peça à pessoa e tente de novo."),
-    "tem_terapeuta": (True, "O Hamilton diz que esta pessoa já tem terapeuta, então ela não "
-                      "entra na fila. Para trocar de terapeuta, faça a mudança no Hamilton."),
-    "sem_ficha": (True, "O Hamilton não achou a ficha desta pessoa. Confira o cadastro lá."),
-    "desligado": (True, "O encaminhamento está desligado no Hamilton. Ligue lá antes de enviar."),
-    "hamilton": (True, "Não consegui falar com o Hamilton agora. Tente de novo em alguns minutos."),
+    "enviado": (
+        False,
+        "Enviado para o encaminhamento. A pessoa está na fila da aba Hoje, "
+        "e a Sofia voltou a responder nesta conversa.",
+    ),
+    "refeito": (
+        False,
+        "A proposta que estava em aberto foi cancelada e a pessoa voltou para a "
+        "fila da aba Hoje. Ninguém recebeu mensagem: se o terapeuta tocar no pedido "
+        "antigo, a Sofia diz a ele que o encaminhamento não está mais aberto.",
+    ),
+    "em_andamento": (
+        False,
+        "Esta pessoa já tem um encaminhamento em andamento. Nada mudou.",
+    ),
+    "faltam_dados": (
+        True,
+        "Não deu para cadastrar: falta {faltam}. Peça à pessoa e tente de novo.",
+    ),
+    "tem_terapeuta": (
+        True,
+        "O Hamilton diz que esta pessoa já tem terapeuta, então ela não "
+        "entra na fila. Para trocar de terapeuta, faça a mudança no Hamilton.",
+    ),
+    "sem_ficha": (
+        True,
+        "O Hamilton não achou a ficha desta pessoa. Confira o cadastro lá.",
+    ),
+    "desligado": (
+        True,
+        "O encaminhamento está desligado no Hamilton. Ligue lá antes de enviar.",
+    ),
+    "hamilton": (
+        True,
+        "Não consegui falar com o Hamilton agora. Tente de novo em alguns minutos.",
+    ),
     "terapeuta": (True, "Esta conversa é de terapeuta, não de paciente."),
 }
 _FALTAM_NO_AVISO = {"nome": "o nome completo", "nascimento": "a data de nascimento"}
@@ -1114,7 +1360,10 @@ def _aviso_encaminhar(codigo: str, faltam: str) -> dict | None:
     erro, texto = aviso
     # `faltam` vem da URL: só entram os rótulos conhecidos, nunca o que foi digitado.
     itens = [_FALTAM_NO_AVISO[c] for c in faltam.split(",") if c in _FALTAM_NO_AVISO]
-    return {"erro": erro, "texto": texto.format(faltam=" e ".join(itens) or "um dado do cadastro")}
+    return {
+        "erro": erro,
+        "texto": texto.format(faltam=" e ".join(itens) or "um dado do cadastro"),
+    }
 
 
 @router.post("/conversas/{conversa_id}/avisar-sem-pagamento")
@@ -1137,7 +1386,9 @@ async def encaminhar(conversa_id: int, db: AsyncSession = Depends(get_db)):
     destino = f"/painel/conversas/{conversa_id}/?encaminhar={resultado['codigo']}"
     if resultado.get("faltam"):
         chaves = {v: k for k, v in _FALTAM_NO_AVISO.items()}
-        destino += "&faltam=" + ",".join(chaves[r] for r in resultado["faltam"] if r in chaves)
+        destino += "&faltam=" + ",".join(
+            chaves[r] for r in resultado["faltam"] if r in chaves
+        )
     return RedirectResponse(destino, status_code=303)
 
 
@@ -1156,7 +1407,9 @@ async def reiniciar(conversa_id: int, db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/usuarios")
-async def pagina_usuarios(request: Request, db: AsyncSession = Depends(get_db), salvo: int = 0):
+async def pagina_usuarios(
+    request: Request, db: AsyncSession = Depends(get_db), salvo: int = 0
+):
     return templates.TemplateResponse(
         "painel_usuarios.html",
         {
@@ -1225,7 +1478,9 @@ async def pagina_editar_usuario(
 
 
 @router.post("/usuarios/{usuario_id}/editar")
-async def editar_usuario(usuario_id: int, request: Request, db: AsyncSession = Depends(get_db)):
+async def editar_usuario(
+    usuario_id: int, request: Request, db: AsyncSession = Depends(get_db)
+):
     usuario = await usuarios.obter(db, usuario_id)
     if usuario is None:
         raise HTTPException(status_code=404, detail="Usuário não encontrado")
@@ -1236,7 +1491,9 @@ async def editar_usuario(usuario_id: int, request: Request, db: AsyncSession = D
     recebe_alertas = "recebe_alertas" in form
     # Ninguém se desativa: sem isso, a última pessoa logada podia se trancar
     # fora do painel sem ter como voltar (não existe reset de senha por fora).
-    ativo = True if usuario.username == request.session.get("usuario") else "ativo" in form
+    ativo = (
+        True if usuario.username == request.session.get("usuario") else "ativo" in form
+    )
     if not nome:
         raise HTTPException(status_code=400, detail="Nome é obrigatório.")
     await usuarios.atualizar(
