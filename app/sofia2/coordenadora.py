@@ -8,7 +8,6 @@ Só `flush`, nunca `commit` (ver `estado.py`).
 import re
 from dataclasses import dataclass
 from datetime import datetime
-from functools import cache
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,7 +15,7 @@ from app.models import Conversa
 from app.sofia2 import relogio
 from app.sofia2.estado import registrar_evento
 from app.sofia2.modelos import EstadoConversa
-from app.sofia2.textos import TextoFixo, carregar_textos
+from app.sofia2.textos import textos
 
 # Motivo -> (frase depois do nome, passa a conversa?). `{}` é o `trecho` da chamada: o
 # trecho da pessoa (crise), o resumo do modelo ou o valor que o fluxo informa.
@@ -75,11 +74,6 @@ class Saida:
     passou_a_conversa: bool
 
 
-@cache
-def _texto(nome: str) -> TextoFixo:
-    return carregar_textos()[nome]
-
-
 def uma_linha(texto: str, maximo: int = TAMANHO_MAXIMO_TRECHO) -> str:
     """A Meta recusa variável com quebra de linha, tabulação ou espaços seguidos."""
     return re.sub(r"\s+", " ", texto).strip()[:maximo].rstrip()
@@ -96,7 +90,7 @@ def aviso_ao_escrever(estado: EstadoConversa) -> tuple[str, ...]:
     if pode_falar(estado) or estado.aviso_na_coordenadora:
         return ()
     estado.aviso_na_coordenadora = True
-    return _texto("conversa.na_coordenadora").renderizar()
+    return textos()["conversa.na_coordenadora"].renderizar()
 
 
 async def chamar_coordenadora(
@@ -121,7 +115,7 @@ async def chamar_coordenadora(
     )
     texto_da_pessoa = _PARA_A_PESSOA.get(motivo)
     return Saida(
-        pessoa=_texto(texto_da_pessoa).renderizar() if texto_da_pessoa else (),
+        pessoa=textos()[texto_da_pessoa].renderizar() if texto_da_pessoa else (),
         quem=uma_linha(estado.nome or conversa.numero_whatsapp),
         motivo=frase,
         enviar_em=relogio.proximo_envio(motivo),
@@ -139,4 +133,4 @@ async def devolver_a_sofia(db: AsyncSession, estado: EstadoConversa) -> tuple[st
     await registrar_evento(
         db, estado.conversa_id, "devolucao_coordenadora", estado.fluxo, estado.etapa
     )
-    return _texto("conversa.sofia_de_volta").renderizar()
+    return textos()["conversa.sofia_de_volta"].renderizar()

@@ -14,6 +14,7 @@ texto têm nome próprio (`x` e `x_sem_frase`); quem chama escolhe pelo nome.
 
 import re
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 RAIZ_REPOSITORIO = Path(__file__).resolve().parents[2]
@@ -125,7 +126,7 @@ def _textos_do_arquivo(arquivo: Path) -> list[TextoFixo]:
         if len(nomes) == 1:
             textos.append(_montar(nomes[0], linhas, bolhas))
         elif len(bolhas) == len(nomes):
-            textos += [_montar(n, linhas, [b]) for n, b in zip(nomes, bolhas)]
+            textos += [_montar(n, linhas, [b]) for n, b in zip(nomes, bolhas, strict=True)]
         else:
             raise TextoInvalido(
                 f"{' e '.join(nomes)}: {len(nomes)} nomes e {len(bolhas)} textos"
@@ -147,6 +148,11 @@ def carregar_textos(raiz: Path = RAIZ_PACOTE) -> dict[str, TextoFixo]:
                 raise TextoInvalido(f"{texto.nome}: nome repetido ({arquivo.name})")
             textos[texto.nome] = texto
     return textos
+
+
+@cache
+def textos() -> dict[str, TextoFixo]:
+    return carregar_textos()
 
 
 def carregar_fatos(raiz: Path = RAIZ_PACOTE) -> str:

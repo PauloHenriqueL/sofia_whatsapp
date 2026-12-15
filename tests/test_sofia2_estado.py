@@ -107,6 +107,10 @@ class TestSemCpf:
     def test_mascara_as_formas_de_cpf(self, cpf):
         assert est.sem_cpf(f"meu cpf é {cpf}, ok") == "meu cpf é [CPF], ok"
 
+    @pytest.mark.parametrize("cpf", ["123 456 789 09", "123.456.789-09"])
+    def test_mascara_cpf_com_espacos_ou_pontos(self, cpf):
+        assert est.sem_cpf(f"cpf {cpf}.") == "cpf [CPF]."
+
     def test_nao_mexe_em_outros_numeros(self):
         assert est.sem_cpf("31 98855-3344 e 5531988553344") == "31 98855-3344 e 5531988553344"
 

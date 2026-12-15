@@ -163,6 +163,10 @@ class TestVencidos:
         await _conversa(db, 1, ultima=sp(1, 10))
         assert await vencidos(db, sp(2, 10), FLUXOS) == []
 
+    async def test_conversa_de_3_dias_atras_nao_vem_como_lembrete(self, db):
+        await _conversa(db, 1, ultima=sp(1, 10))
+        assert await vencidos(db, sp(4, 10), FLUXOS) == []
+
     @pytest.mark.parametrize(
         "campos",
         [

@@ -24,6 +24,7 @@ DIA_DO_SALARIO = 10
 # O mais cedo que um lembrete pode vencer é 11 h depois da mensagem (às 18h, quando as
 # 23 h caem de madrugada); serve só para o banco descartar o que certamente não venceu.
 _MAIS_CEDO = timedelta(hours=11)
+_TETO_POR_CHAMADA = 200
 
 Retomada = Literal["amanha", "semana", "mes", "dia"]
 
@@ -103,14 +104,20 @@ async def vencidos(
     agora = (agora or relogio.agora()).astimezone(UTC)
     estados = (
         await db.execute(
-            select(EstadoConversa).where(
+            select(EstadoConversa)
+            .where(
                 EstadoConversa.na_coordenadora_desde.is_(None),
                 (EstadoConversa.retomada_em <= agora)
                 | (
                     EstadoConversa.retomada_em.is_(None)
+                    & EstadoConversa.lembrete_etapa_em.is_(None)
+                    & EstadoConversa.nao_vai_seguir_em.is_(None)
                     & (EstadoConversa.ultima_mensagem_em <= agora - _MAIS_CEDO)
+                    & (EstadoConversa.ultima_mensagem_em > agora - JANELA_WHATSAPP)
                 ),
             )
+            .order_by(EstadoConversa.ultima_mensagem_em)
+            .limit(_TETO_POR_CHAMADA)
         )
     ).scalars()
     achados = []
@@ -120,6 +127,6 @@ async def vencidos(
             continue
         ultima = _com_fuso(e.ultima_mensagem_em)
         em = momento_do_lembrete(ultima)
-        if not lembrete_bloqueado(e, etapa_de(e, fluxos)) and em <= agora < ultima + JANELA_WHATSAPP:
+        if not lembrete_bloqueado(e, etapa_de(e, fluxos)) and em <= agora:
             achados.append(Vencido(e.conversa_id, "lembrete", em))
     return sorted(achados, key=lambda v: v.em)

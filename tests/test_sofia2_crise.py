@@ -11,7 +11,8 @@ from app.models import Conversa
 from app.sofia2 import coordenadora as coord
 from app.sofia2 import estado as est
 from app.sofia2 import relogio
-from app.sofia2.crise import acionar_crise, detectar
+from app.routers.webhook import _contem_sinal_de_crise as detectar
+from app.sofia2.crise import acionar_crise
 from app.sofia2.textos import carregar_textos
 
 MADRUGADA = datetime(2026, 12, 15, 3, 0, tzinfo=relogio.FUSO)

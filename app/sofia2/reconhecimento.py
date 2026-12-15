@@ -7,7 +7,6 @@ nome e se há atendimento; nome completo, CPF, endereço e nascimento nunca saem
 """
 
 from dataclasses import dataclass
-from functools import lru_cache
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,7 +14,7 @@ from app.services import hamilton_client
 from app.services.reconhecimento import _telefones_para_buscar
 from app.sofia2 import estado as est
 from app.sofia2.modelos import EstadoConversa
-from app.sofia2.textos import TextoFixo, carregar_textos
+from app.sofia2.textos import textos
 
 ORIGEM = "reconhecimento"
 # Marca de que o Hamilton respondeu. Sem ela, a próxima mensagem reconhece de novo.
@@ -34,11 +33,6 @@ class Reconhecido:
     @property
     def como_lista(self) -> bool:
         return len(self.opcoes) > MAX_BOTOES
-
-
-@lru_cache(maxsize=1)
-def _textos() -> dict[str, TextoFixo]:
-    return carregar_textos()
 
 
 def precisa_reconhecer(estado: EstadoConversa) -> bool:
@@ -66,7 +60,7 @@ async def _fichas(cliente, telefone: str) -> list[dict]:
 
 
 def _cumprimento(nome: str) -> tuple[str, ...]:
-    bolhas = _textos()["reconhecimento.retomada"].renderizar({"nome": nome})
+    bolhas = textos()["reconhecimento.retomada"].renderizar({"nome": nome})
     return tuple(b.replace("Oi, !", "Oi!") for b in bolhas)
 
 
@@ -101,7 +95,7 @@ async def reconhecer(db: AsyncSession, estado: EstadoConversa, telefone: str) ->
         estado.nome = estado.nome or fichas[0]["nome"] or None
         resposta = Reconhecido(modo, _cumprimento(fichas[0]["nome"]))
     elif len(fichas) > 1:
-        pergunta = _textos()["reconhecimento.qual_atendimento"]
+        pergunta = textos()["reconhecimento.qual_atendimento"]
         opcoes = tuple((f["nome"] or "Atendimento", f["id"]) for f in fichas)
         resposta = Reconhecido(
             modo,

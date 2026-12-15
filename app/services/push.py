@@ -9,8 +9,9 @@ import asyncio
 import json
 import logging
 
+import requests
 from pywebpush import WebPushException, webpush
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -25,7 +26,9 @@ _tarefas: set[asyncio.Task] = set()
 
 def ativo() -> bool:
     return settings.push_notificacoes_ativas and bool(
-        settings.push_vapid_publica and settings.push_vapid_privada
+        settings.push_vapid_publica
+        and settings.push_vapid_privada
+        and settings.push_vapid_contato
     )
 
 
@@ -42,14 +45,6 @@ async def salvar_inscricao(
     inscricao.usuario_id = usuario_id
     inscricao.p256dh = p256dh
     inscricao.auth = auth
-    await db.commit()
-
-
-async def apagar_inscricao(db: AsyncSession, endpoint: str, usuario_id: int | None = None) -> None:
-    consulta = delete(InscricaoPush).where(InscricaoPush.endpoint == endpoint)
-    if usuario_id is not None:
-        consulta = consulta.where(InscricaoPush.usuario_id == usuario_id)
-    await db.execute(consulta)
     await db.commit()
 
 
@@ -95,10 +90,13 @@ async def _enviar(inscricao: InscricaoPush, conteudo: str) -> bool:
             vapid_private_key=settings.push_vapid_privada,
             vapid_claims={"sub": settings.push_vapid_contato},
             ttl=3600,
+            timeout=10,
         )
     except WebPushException as erro:
         status = erro.response.status_code if erro.response is not None else None
         if status in (404, 410):
             return True
         logger.warning("Push recusado (inscrição %s, status %s)", inscricao.id, status)
+    except requests.RequestException:
+        logger.warning("Push sem resposta (inscrição %s)", inscricao.id, exc_info=True)
     return False

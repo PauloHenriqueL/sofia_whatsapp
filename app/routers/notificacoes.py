@@ -1,7 +1,7 @@
 """Inscrição do aparelho nas notificações do painel (Web Push)."""
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -29,12 +29,8 @@ class Chaves(BaseModel):
 
 
 class Inscricao(BaseModel):
-    endpoint: str
+    endpoint: str = Field(pattern=r"^https://")
     keys: Chaves
-
-
-class Endpoint(BaseModel):
-    endpoint: str
 
 
 @router.get("/chave")
@@ -49,10 +45,3 @@ async def salvar(
     dados: Inscricao, usuario_id: int = Depends(_usuario_id), db: AsyncSession = Depends(get_db)
 ):
     await push.salvar_inscricao(db, usuario_id, dados.endpoint, dados.keys.p256dh, dados.keys.auth)
-
-
-@router.delete("/inscricao", status_code=204)
-async def apagar(
-    dados: Endpoint, usuario_id: int = Depends(_usuario_id), db: AsyncSession = Depends(get_db)
-):
-    await push.apagar_inscricao(db, dados.endpoint, usuario_id)

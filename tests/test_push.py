@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 import httpx
 import pytest
 import pytest_asyncio
+import requests
 from httpx import ASGITransport
 from pywebpush import WebPushException
 from sqlalchemy import select
@@ -101,10 +102,6 @@ class TestRotas:
         client, _ = ambiente
         assert (await client.get("/painel/notificacoes/chave")).status_code == 401
         assert (await client.post("/painel/notificacoes/inscricao", json=SUB)).status_code == 401
-        resp = await client.request(
-            "DELETE", "/painel/notificacoes/inscricao", json={"endpoint": SUB["endpoint"]}
-        )
-        assert resp.status_code == 401
 
     @pytest.mark.asyncio
     async def test_devolve_a_chave_publica(self, ambiente):
@@ -121,7 +118,7 @@ class TestRotas:
         assert (await client.get("/painel/notificacoes/chave")).status_code == 404
 
     @pytest.mark.asyncio
-    async def test_salva_e_apaga_a_inscricao(self, ambiente):
+    async def test_salva_a_inscricao(self, ambiente):
         client, maker = ambiente
         await _login(client)
         assert (await client.post("/painel/notificacoes/inscricao", json=SUB)).status_code == 204
@@ -132,11 +129,23 @@ class TestRotas:
             "chave-a",
         )
 
-        resp = await client.request(
-            "DELETE", "/painel/notificacoes/inscricao", json={"endpoint": SUB["endpoint"]}
+    @pytest.mark.asyncio
+    async def test_so_aceita_endpoint_https(self, ambiente):
+        client, maker = ambiente
+        await _login(client)
+        resp = await client.post(
+            "/painel/notificacoes/inscricao", json={**SUB, "endpoint": "http://push.exemplo/abc"}
         )
-        assert resp.status_code == 204
+        assert resp.status_code == 422
         assert await _inscricoes(maker) == []
+
+    @pytest.mark.asyncio
+    async def test_sem_contato_vapid_fica_desligado(self, ambiente, monkeypatch):
+        client, _ = ambiente
+        await _login(client)
+        monkeypatch.setattr(settings, "push_vapid_contato", "")
+        assert not push.ativo()
+        assert (await client.get("/painel/notificacoes/chave")).status_code == 404
 
     @pytest.mark.asyncio
     async def test_mesmo_endpoint_nao_duplica(self, ambiente):
@@ -196,6 +205,27 @@ class TestEnvio:
         ):
             await _receber(_mensagem())
         assert await _inscricoes(maker) == []
+
+    @pytest.mark.asyncio
+    async def test_aparelho_fora_do_ar_nao_interrompe_os_outros(self, ambiente):
+        client, maker = ambiente
+        await _login(client)
+        for endpoint in ("https://push.exemplo/expirado", SUB["endpoint"], "https://push.exemplo/ok"):
+            await client.post("/painel/notificacoes/inscricao", json={**SUB, "endpoint": endpoint})
+
+        def falha_no_segundo(**kwargs):
+            endpoint = kwargs["subscription_info"]["endpoint"]
+            if endpoint == SUB["endpoint"]:
+                raise requests.ConnectionError("fora do ar")
+            if endpoint.endswith("expirado"):
+                raise WebPushException("gone", response=MagicMock(status_code=410))
+
+        with patch("app.services.push.webpush", side_effect=falha_no_segundo) as mock_webpush:
+            await _receber(_mensagem())
+        assert mock_webpush.call_count == 3
+        assert all(c.kwargs["timeout"] == 10 for c in mock_webpush.call_args_list)
+        restantes = {i.endpoint for i in await _inscricoes(maker)}
+        assert restantes == {SUB["endpoint"], "https://push.exemplo/ok"}
 
     @pytest.mark.asyncio
     async def test_falha_passageira_mantem_a_inscricao(self, ambiente):

@@ -86,7 +86,10 @@ self.addEventListener('notificationclick', (evento) => {
   evento.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((janelas) => {
       const aberta = janelas[0];
-      return aberta ? aberta.navigate(destino).then((j) => j.focus()) : self.clients.openWindow(destino);
+      if (!aberta) return self.clients.openWindow(destino);
+      return aberta.navigate(destino).then((j) => j.focus()).catch(() =>
+        aberta.focus().then(() => self.clients.openWindow(destino))
+      );
     })
   );
 });

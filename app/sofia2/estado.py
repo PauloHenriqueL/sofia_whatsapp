@@ -15,7 +15,7 @@ from app.sofia2.modelos import AvisoTratado, EstadoConversa, EventoFunil
 
 # A Sofia pede o CPF de quem paga na conversa (A38): ele vai só para o Hamilton e o
 # Asaas; o que for gravado no estado ou nos eventos sai mascarado.
-_CPF = re.compile(r"(?<!\d)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)")
+_CPF = re.compile(r"(?<!\d)\d{3}[.\s]?\d{3}[.\s]?\d{3}[-.\s]?\d{2}(?!\d)")
 
 
 def sem_cpf(valor):

@@ -1,15 +1,9 @@
-"""Crise: a mensagem que bate na `SINAIS_CRISE` de hoje, ou que o modelo aciona."""
+"""Crise: aciona a coordenadora; a detecção é `webhook._contem_sinal_de_crise`."""
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.routers.webhook import SINAIS_CRISE
 from app.sofia2.coordenadora import Saida, chamar_coordenadora
 from app.sofia2.modelos import EstadoConversa
-
-
-def detectar(texto: str | None) -> bool:
-    t = (texto or "").lower()
-    return any(sinal in t for sinal in SINAIS_CRISE)
 
 
 async def acionar_crise(
