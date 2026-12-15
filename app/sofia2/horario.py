@@ -32,6 +32,7 @@ DIAS_EXTENSO = (
     "domingo",
 )
 _LINHAS_DO_EXEMPLO = re.compile(r"(?:^\d+\. .*\n?)+", re.M)
+_CONTRACAO = re.compile(r"\bde (as?|os?) ")  # "contato de a sua filha" → "da sua filha"
 
 FERRAMENTA = {
     "type": "function",
@@ -145,11 +146,16 @@ async def _buscar(ctx: Contexto, argumentos: dict) -> Efeito:
             ctx.hamilton, ctx.estado, argumentos.get("disponibilidade") or []
         )
     except HamiltonError:
-        return Efeito(chamar_coordenadora=("outro", "a busca de horários no Hamilton falhou"))
+        return Efeito(
+            chamar_coordenadora=("outro", "a busca de horários no Hamilton falhou")
+        )
     if busca.chamar_coordenadora:
         return Efeito(
             falas=[(b, None) for b in textos()["horario.coordenadora"].bolhas],
-            chamar_coordenadora=("horario_tres_buscas", "não achou horário em três buscas"),
+            chamar_coordenadora=(
+                "horario_tres_buscas",
+                "não achou horário em três buscas",
+            ),
         )
     if not busca.opcoes:
         return Efeito(
@@ -185,7 +191,10 @@ def _reservado(estado: EstadoConversa, marcacao: dict, sexo: str | None):
         valores |= {"paciente": campos["paciente"], "os dois": "os dois"}
     else:
         nome_texto = "horario.reservado"
-    return [(b, None) for b in textos()[nome_texto].renderizar(valores)]
+    return [
+        (_CONTRACAO.sub(r"d\1 ", b), None)
+        for b in textos()[nome_texto].renderizar(valores)
+    ]
 
 
 def _cadastro(ctx: Contexto) -> dict:
@@ -224,10 +233,15 @@ async def _como_botao(ctx: Contexto, argumentos: dict) -> Efeito:
         )
     if not campos.get("_mensalidade"):
         return Efeito(
-            chamar_coordenadora=("outro", "horário escolhido sem mensalidade no Hamilton")
+            chamar_coordenadora=(
+                "outro",
+                "horário escolhido sem mensalidade no Hamilton",
+            )
         )
     try:
-        marcacao = await marcacao_hamilton.marcar(ctx.hamilton, await _paciente_id(ctx), opcao)
+        marcacao = await marcacao_hamilton.marcar(
+            ctx.hamilton, await _paciente_id(ctx), opcao
+        )
     except marcacao_hamilton.HorarioOcupado:
         efeito = await _buscar(
             ctx, {"disponibilidade": campos.get("_disponibilidade_horario") or []}

@@ -31,8 +31,6 @@ NUNCA_AO_MODELO = frozenset({"custo_de_nao_fazer", "quem_paga_valoriza"})
 LEVAM_A_CLINICA_ALLOS = frozenset(
     {"clinica_allos_opcao", "garantia_clinica_allos", "quem_pode_financia"}
 )
-# Pendentes no banco: a conferência com o contador e a autorização da Casa Emanuel.
-FORA_DO_AR = frozenset({"imposto_de_renda", "quem_pode_financia"})
 LIMITE_DA_FRASE = 2
 ADIA_COBRANCA = timedelta(weeks=2)
 
@@ -143,7 +141,7 @@ def _texto(arg: Argumento, estado, vinculo_ruim: bool = False) -> str | None:
 
 def _disponiveis(estado) -> list[Argumento]:
     campos = estado.campos_fluxo
-    fora = {*NUNCA_AO_MODELO, *FORA_DO_AR, *campos.get("argumentos_usados", [])}
+    fora = {*NUNCA_AO_MODELO, *campos.get("argumentos_usados", [])}
     if not _fez_descoberta(estado):
         fora.add("escolha_pelo_que_contou")
     if campos.get("_caminho_do_valor"):

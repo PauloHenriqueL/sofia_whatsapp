@@ -37,8 +37,8 @@ QUERO_COMECAR, AGORA_NAO, NAO_PRECISO = (
     "Não preciso mais",
 )
 DESTINO_PAGAMENTO = "pagamento"
-# (nome curto, idade mínima, item da bolha 2). Os dois nacionais; a planilha das
-# clínicas-escola regionais por DDD não está no pacote.
+# (nome curto, idade mínima, item da bolha 2). Só os dois nacionais: sem indicação
+# regional por DDD (decisão de 15/12).
 LUGARES_NACIONAIS = (
     (
         "APOIAR",
