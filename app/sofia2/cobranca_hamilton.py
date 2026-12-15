@@ -47,7 +47,7 @@ async def criar_mensalidade(
     """Abre a mensalidade (ou devolve a aberta igual) e a entrega: `mensalidade`, `forma`,
     `situacao`, `link` (cartão) ou `pix_copia_e_cola`/`pix_imagem` (Pix).
 
-    `pagador`: nome, cpf (11 dígitos) e cep (8 dígitos); o CPF só passa por aqui.
+    `pagador`: nome e cpf (11 dígitos); o CPF só passa por aqui.
     """
     resp = await cliente._request(
         "POST",

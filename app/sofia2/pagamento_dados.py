@@ -16,9 +16,12 @@ Campos em `estado.campos_fluxo` (o CPF nunca entra aqui):
     _desvio_data_feito: o desvio de quem só começa mais adiante já aconteceu nesta venda
 """
 
+import base64
+import logging
 import re
 from datetime import date, datetime, timedelta
 
+from app.services import whatsapp_client
 from app.services.hamilton_client import (
     HamiltonError,
     normalizar_telefone,
@@ -26,7 +29,7 @@ from app.services.hamilton_client import (
 )
 from app.sofia2 import cobranca_hamilton, faixas
 from app.sofia2 import estado as est
-from app.sofia2.efeito import Botoes, Contexto, Efeito, Ferramenta, schema
+from app.sofia2.efeito import Botoes, Contexto, Efeito, Ferramenta, Imagem, schema
 from app.sofia2.escolha import CLINICA_ALLOS, CLINICA_ESCOLA
 from app.sofia2.identificacao_descoberta import OUTRA, SI, _pedir_disponibilidade
 from app.sofia2.relogio import agora
@@ -46,10 +49,8 @@ ADIAR_ALEM_DE = timedelta(days=14)
 RECONFERENCIA = timedelta(minutes=15)
 SESSAO_DA_FAIXA = {200: "50", 150: "37,50"}  # mensalidade ÷ 4 sessões
 _BOTAO_DA_FAIXA = {faixa: botao for botao, faixa in faixas.FAIXA_DO_BOTAO.items()}
-_PEDIR_PAGADOR = (
-    "Forma de pagar registrada. Peça, numa mensagem só, o nome completo, o CPF e o CEP de "
-    "quem vai pagar (pode ser outra pessoa) e registre com registrar_pagador. Não repita o CPF."
-)
+
+logger = logging.getLogger(__name__)
 
 
 def _bot(*titulos: str) -> Botoes:
@@ -147,13 +148,16 @@ async def _botao_pagamento(ctx: Contexto, argumentos: dict) -> Efeito:
     if _reserva_vencida(estado, faixa):
         return await _conferir_vaga_de_novo(ctx, faixa)
     est.registrar_campos(estado, forma_pagamento=FORMAS[botao], _botoes_pendentes=None)
-    return Efeito(nota_ao_modelo=_PEDIR_PAGADOR)
+    return Efeito(falas=[(textos()["pagamento.dados_pagador"].bolhas[0], None)])
 
 
 def _falas_do_link(forma: str, entrega: dict) -> list[tuple[str, None]]:
     """Texto do Alan; no Pix, o lugar do link leva o copia e cola do Asaas."""
     link = entrega["link"] or entrega["pix_copia_e_cola"]
-    return [(b, None) for b in textos()[f"pagamento.link_{forma}"].renderizar({"link": link})]
+    return [
+        (b, None)
+        for b in textos()[f"pagamento.link_{forma}"].renderizar({"link": link})
+    ]
 
 
 async def registrar_pagador(ctx: Contexto, argumentos: dict) -> Efeito:
@@ -172,7 +176,6 @@ async def registrar_pagador(ctx: Contexto, argumentos: dict) -> Efeito:
     pagador = {
         "nome": nome,
         "cpf": re.sub(r"\D", "", argumentos["cpf"]),
-        "cep": re.sub(r"\D", "", argumentos["cep"]),
     }
     try:
         entrega = await cobranca_hamilton.criar_mensalidade(
@@ -202,7 +205,18 @@ async def registrar_pagador(ctx: Contexto, argumentos: dict) -> Efeito:
         _mensalidade=entrega["mensalidade"],
         _link_pagamento=entrega["link"] or entrega["pix_copia_e_cola"],
     )
-    return Efeito(falas=_falas_do_link(forma, entrega))
+    falas = _falas_do_link(forma, entrega)
+    if forma == "pix_automatico" and entrega.get("pix_imagem"):
+        try:
+            media = await whatsapp_client.subir_midia(
+                base64.b64decode(entrega["pix_imagem"]), "image/png", "pix.png"
+            )
+            falas.append((Imagem(media), None))
+        except whatsapp_client.WhatsAppError:
+            logger.warning(
+                "QR do Pix Automático não subiu (conversa %s)", estado.conversa_id
+            )
+    return Efeito(falas=falas)
 
 
 async def conferir_pagamento(ctx: Contexto, argumentos: dict) -> Efeito:
@@ -441,13 +455,12 @@ FERRAMENTAS_PAGAMENTO = {
     "registrar_pagador": Ferramenta(
         schema(
             "registrar_pagador",
-            "Nome completo, CPF e CEP de quem vai pagar; cria a cobrança e manda o link.",
+            "Nome completo e CPF de quem vai pagar; cria a cobrança e manda o link.",
             {
                 "nome": {"type": "string"},
                 "cpf": {"type": "string", "description": "11 dígitos"},
-                "cep": {"type": "string", "description": "8 dígitos"},
             },
-            ("nome", "cpf", "cep"),
+            ("nome", "cpf"),
         ),
         registrar_pagador,
     ),

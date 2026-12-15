@@ -14,6 +14,13 @@ from app.sofia2.modelos import EstadoConversa
 Botoes = list[tuple[str, str]]  # (id, título até 20 caracteres)
 
 
+@dataclass(frozen=True)
+class Imagem:
+    """Fala que é uma foto já hospedada na Meta (`whatsapp_client.subir_midia`)."""
+
+    media_id: str
+
+
 @dataclass
 class Contexto:
     session: Any
@@ -24,7 +31,7 @@ class Contexto:
 
 @dataclass
 class Efeito:
-    falas: list[tuple[str, Botoes | None]] = field(default_factory=list)
+    falas: list[tuple[str | Imagem, Botoes | None]] = field(default_factory=list)
     # Etapa do fluxo, ou (fluxo, etapa); (None, None) volta a conversa ao começo (sem fluxo).
     nova_etapa: str | tuple[str | None, str | None] | None = None
     nota_ao_modelo: str | None = None  # o modelo escreve a fala a partir disto

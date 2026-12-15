@@ -436,10 +436,7 @@ async def _cuidar(conversa_id: int, hamilton, agora: datetime) -> None:
             if falas is None:
                 continue
             await db.commit()
-            for texto, botoes in falas:
-                await webhook._enviar_em_bolhas(
-                    db, conversa, conversa.numero_whatsapp, texto, botoes=botoes
-                )
+            await webhook.enviar_falas_sofia2(db, conversa, conversa.numero_whatsapp, falas)
             return
 
 

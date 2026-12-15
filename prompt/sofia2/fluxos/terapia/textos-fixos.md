@@ -397,6 +397,12 @@ Bolha 2. Se o Pix Automático não estiver liberado na conta da Allos, o botão 
 
 > Como prefere pagar? No Pix Automático, você autoriza uma vez – no app do banco – e os próximos meses saem sozinhos. Dá pra cancelar quando quiser, pelo próprio app.
 
+### `pagamento.dados_pagador`
+
+**Quando:** depois do toque na forma de pagar (decisão de 15/12). Só nome e CPF: o Asaas cria o cliente com eles, e a nota fiscal sai no nome e no CPF de quem paga, sem endereço. Telefone, e-mail, endereço e dados do cartão não são pedidos; a etapa dos dados não pede de novo.
+
+> Pra eu gerar o seu pagamento, me passa o nome completo e o CPF de quem vai pagar?
+
 ### `pagamento.link_pix_automatico`
 
 **Quando:** depois de [Pix Automático].

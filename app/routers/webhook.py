@@ -45,7 +45,7 @@ from app.services import (
 )
 from app.sofia2 import estado as estado_sofia2
 from app.sofia2 import modo_equipe, turno
-from app.sofia2.efeito import Contexto
+from app.sofia2.efeito import Contexto, Imagem
 from app.utils import mascarar_telefone
 
 logger = logging.getLogger(__name__)
@@ -1208,8 +1208,16 @@ async def _responder_sofia2(session, conversa, numero: str, crise: bool = False)
     )
     falas = await turno.responder(ctx, llm_client.get_llm_client(), crise)
     await session.commit()
+    await enviar_falas_sofia2(session, conversa, numero, falas)
+
+
+async def enviar_falas_sofia2(session, conversa, numero: str, falas) -> None:
+    """Falas da Sofia-2: texto (com botões) em bolhas, ou foto (`Imagem`)."""
     for texto, botoes in falas:
-        await _enviar_em_bolhas(session, conversa, numero, texto, botoes=botoes)
+        if isinstance(texto, Imagem):
+            await whatsapp_client.enviar_midia(numero, texto.media_id, "image")
+        else:
+            await _enviar_em_bolhas(session, conversa, numero, texto, botoes=botoes)
 
 
 async def _toque_da_equipe_sofia2(session, conversa, numero: str, codigo) -> bool:
@@ -1235,8 +1243,7 @@ async def _toque_da_equipe_sofia2(session, conversa, numero: str, codigo) -> boo
         return False
     falas = await turno.aplicar_efeito(ctx, efeito, "tocar", llm_client.get_llm_client())
     await session.commit()
-    for texto, botoes in falas:
-        await _enviar_em_bolhas(session, conversa, numero, texto, botoes=botoes)
+    await enviar_falas_sofia2(session, conversa, numero, falas)
     return True
 
 
