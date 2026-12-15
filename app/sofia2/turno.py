@@ -21,8 +21,10 @@ from app.sofia2 import (
     faixas,
     horario,
     identificacao_descoberta,
+    neuro,
     objecoes,
     pagamento_dados,
+    parceiros,
     relogio,
 )
 from app.sofia2 import estado as est
@@ -118,6 +120,9 @@ DA_VENDA = _registro(
 )
 
 
+OUTROS_FLUXOS = {"neuro": neuro, "parceiros": parceiros}
+
+
 def _etapa(estado) -> tuple[str, dict[str, Ferramenta]] | None:
     """O prompt e as ferramentas da etapa; None para etapa ainda não ligada."""
     if estado.fluxo is None:
@@ -125,6 +130,8 @@ def _etapa(estado) -> tuple[str, dict[str, Ferramenta]] | None:
             "nucleo/identificacao",
             identificacao_descoberta.FERRAMENTAS_IDENTIFICACAO,
         )
+    if estado.fluxo in OUTROS_FLUXOS:
+        return OUTROS_FLUXOS[estado.fluxo].ETAPAS.get(estado.etapa)
     if estado.fluxo != "terapia":
         return None
     return DA_TERAPIA.get(estado.etapa)
@@ -158,7 +165,9 @@ def _redirecionar(estado, efeito: Efeito) -> Efeito:
     if estado.fluxo is None and destino == ("terapia", "descoberta"):
         return aviso_decisao.entrar_no_aviso(estado)
     alvo = destino[1] if isinstance(destino, tuple) else destino
-    if alvo == "horario" and (estado.fluxo is None or estado.etapa == "descoberta"):
+    if alvo == "horario" and (
+        estado.fluxo is None or (estado.fluxo, estado.etapa) == ("terapia", "descoberta")
+    ):
         apresentacao = aviso_decisao.entrar_na_apresentacao()
         return Efeito(
             falas=[*efeito.falas[:-1], *apresentacao.falas],
@@ -169,6 +178,9 @@ def _redirecionar(estado, efeito: Efeito) -> Efeito:
 
 async def _efeito(ctx: Contexto, efeito: Efeito, ferramenta: str) -> tuple[Falas, list[str], bool]:
     """(falas, notas ao modelo, chamou a coordenadora)."""
+    destino = efeito.nova_etapa
+    if isinstance(destino, tuple) and destino[0] in OUTROS_FLUXOS and destino[1] == "entrar":
+        return await _efeito(ctx, await OUTROS_FLUXOS[destino[0]].entrar(ctx), ferramenta)
     if efeito.nova_etapa:
         efeito = _redirecionar(ctx.estado, efeito)
     falas = list(efeito.falas)

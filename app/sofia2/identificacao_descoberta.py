@@ -16,10 +16,7 @@ from app.sofia2.textos import textos
 SI, OUTRA = "si", "outra"
 IDADE_MINIMA_SEM_COORDENADORA = 11
 LISTA_DE_NOTAS: Botoes = [(str(n), str(n)) for n in range(1, 11)]
-_SERVICOS_FORA = {
-    "neuro": "procura avaliação neuropsicológica",
-    "parceiro": "chegou como paciente de parceiro",
-}
+_FLUXO_DO_SERVICO = {"neuro": "neuro", "parceiro": "parceiros"}
 
 _TEXTO = {"type": "string"}
 _CRITERIOS = {
@@ -65,13 +62,13 @@ async def registrar_identificacao(ctx: Contexto, argumentos: dict) -> Efeito:
     ATALHO DE TESTE: o aviso e a escolha ([Pode perguntar] / [Só pelo horário]) ainda não
     existem na Sofia-2, então a terapia pula direto para a descoberta; quem volta sem
     mudança pula a apresentação (que também não existe) e vai ao horário. Neuro e
-    parceiro ainda não existem na Sofia-2: vão para a coordenadora.
+    parceiro vão à etapa "entrar" do seu fluxo, que o turno resolve com o `entrar` dele.
     """
     estado = ctx.estado
     servico = argumentos["servico"]
     estado.nome = argumentos["nome"]
     if servico != "terapia":
-        return Efeito(chamar_coordenadora=("outro", _SERVICOS_FORA[servico]))
+        return Efeito(nova_etapa=(_FLUXO_DO_SERVICO[servico], "entrar"))
     if faltam := _faltam_na_terapia(argumentos):
         return Efeito(nota_ao_modelo=f"Nada registrado: falta {', '.join(faltam)}.")
     estado.para_quem = argumentos["para_quem"]
