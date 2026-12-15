@@ -12,6 +12,7 @@ from app.database import Base, _async_url, _connect_args
 
 # Importa os modelos para que fiquem registrados no metadata (autogenerate).
 from app import models  # noqa: F401
+from app.sofia2 import modelos  # noqa: F401
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
