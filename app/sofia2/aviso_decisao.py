@@ -3,8 +3,8 @@
 A apresentação é texto fixo seguido da decisão na mesma vez, então a conversa passa
 direto à etapa "decisao". A escolha do aviso, tocada ou escrita, fica em
 `campos_fluxo["_escolha_aviso"]` (registro da LGPD: botão, data e hora, versão do texto
-e, quando escrita, o que a pessoa escreveu). Os links da Google e da playlist vêm dos
-interruptores `link_google_notas` e `link_playlist` das configurações: sem o link, a
+e, quando escrita, o que a pessoa escreveu). O link da Google vem de
+`link_google_notas` nas configurações (a Allos não tem playlist: a frase dos vídeos sai); sem o link, a
 frase sai do texto (fatos 33 e 37).
 """
 
@@ -82,10 +82,7 @@ def _apresentacao() -> list[tuple[str, None]]:
 
 def _decisao() -> tuple[str, Botoes]:
     texto = textos()["decisao.escolha"].bolhas[0]
-    if link := config_negocio.valor("link_playlist"):
-        texto = texto.replace("{{link_playlist}}", link)
-    else:
-        texto = _FRASE_PLAYLIST.sub("", texto)
+    texto = _FRASE_PLAYLIST.sub("", texto)
     return texto, _botoes("decisao.escolha")
 
 

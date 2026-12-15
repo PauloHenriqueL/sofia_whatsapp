@@ -111,9 +111,7 @@ def _fala(nome: str, valores: dict | None = None) -> list[tuple[str, Botoes | No
 
 
 def _sem_videos(texto: str) -> str:
-    """Até a playlist existir, a frase dos vídeos sai (fato 37)."""
-    if config_negocio.valores().get("link_playlist"):
-        return texto
+    """A Allos não tem playlist: a frase dos vídeos sai sempre."""
     return _FRASE_DOS_VIDEOS.sub("", texto)
 
 
@@ -335,8 +333,7 @@ async def como_botao(ctx: Contexto, argumentos: dict) -> Efeito:
         return Efeito(falas=_fala("retomada.quando"))
     if botao == ME_RELEMBRA:
         (texto,) = textos()["decisao.escolha"].bolhas
-        link = config_negocio.valores().get("link_playlist") or ""
-        texto = _sem_videos(texto).replace("{{link_playlist}}", link)
+        texto = _sem_videos(texto)
         return Efeito(falas=[(texto, _botoes("decisao.escolha"))])
     return Efeito(nota_ao_modelo=f"Botão {botao} não existe nesta etapa.")
 

@@ -178,13 +178,6 @@ CAMPOS: dict[str, Campo] = {
         "Vai na apresentação da Sofia-2. <em>Em branco, a bolha das avaliações não sai.</em>",
         "automacoes",
     ),
-    "link_playlist": Campo(
-        "Sofia-2: link da playlist de vídeos",
-        "",
-        "texto",
-        "Usado na decisão e nas objeções. <em>Em branco, a frase dos vídeos não sai.</em>",
-        "automacoes",
-    ),
     "link_tabela_honorarios": Campo(
         "Sofia-2: link da tabela de honorários do CFP",
         "https://site.cfp.org.br/servicos/tabela-de-honorarios/",
@@ -194,7 +187,7 @@ CAMPOS: dict[str, Campo] = {
     ),
     "link_crp": Campo(
         "Sofia-2: link da inscrição no CRP",
-        "",
+        "https://cadastro.cfp.org.br (aba Pessoa Jurídica, registro CRP-04/PJ 04388)",
         "texto",
         "Argumento das objeções. <em>Em branco, o argumento não é usado.</em>",
         "automacoes",
