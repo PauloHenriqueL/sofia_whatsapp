@@ -44,12 +44,20 @@ class TestValorEmReais:
 
 class TestNomeDaEquipe:
     def test_frase_com_nome_da_equipe_e_cortada(self):
-        r = preparar("Vou te passar para a Thainá. Ela responde em breve.", equipe=EQUIPE)
+        r = preparar("Vou te passar para a Thainá. Ela responde em breve.", equipe=EQUIPE, refeita=True)
         assert r.bolhas == ["Ela responde em breve."]
 
-    def test_pelo_primeiro_nome_e_sem_acento(self):
-        assert preparar("Quem cuida disso é o victor.", equipe=EQUIPE).bolhas == []
-        assert preparar("A thaina já viu.", equipe=EQUIPE).bolhas == []
+    def test_corte_de_mais_da_metade_pede_para_refazer(self):
+        r = preparar("Vou te passar para a Thainá. Ela responde em breve.", equipe=EQUIPE)
+        assert r == Saida([], refazer=True)
+
+    def test_nome_completo_em_qualquer_forma_e_primeiro_nome_so_com_maiuscula(self):
+        assert preparar("A thaina   souza já viu.", equipe=EQUIPE, refeita=True).bolhas == []
+        assert preparar("Quem cuida disso é o Victor.", equipe=EQUIPE, refeita=True).bolhas == []
+        assert preparar("Quem cuida disso é o victor.", equipe=EQUIPE).bolhas == [
+            "Quem cuida disso é o victor."
+        ]
+        assert preparar("Rosa é a minha cor.", equipe=["Rosa Lima"]).bolhas == ["Rosa é a minha cor."]
 
     def test_nome_que_a_pessoa_tambem_tem_nao_corta(self):
         r = preparar("Oi, Amanda! Tudo bem?", equipe=EQUIPE, nome_da_pessoa="Amanda Ribeiro")

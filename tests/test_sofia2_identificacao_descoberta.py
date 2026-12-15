@@ -99,10 +99,20 @@ class TestIdentificacao:
 
     async def test_quem_volta_sem_mudanca_vai_ao_horario(self):
         efeito = await _id(
-            _ctx(), servico="terapia", para_quem="si", nome="Ana", mudou=False
+            _ctx(motivo="ansiedade no trabalho"),
+            servico="terapia",
+            para_quem="si",
+            nome="Ana",
+            mudou=False,
         )
         assert efeito.nova_etapa == "horario"
         assert efeito.falas == [(textos()["horario.disponibilidade"].bolhas[0], None)]
+
+    async def test_quem_volta_sem_descoberta_recomeca_pelo_aviso(self):
+        efeito = await _id(
+            _ctx(), servico="terapia", para_quem="si", nome="Ana", mudou=False
+        )
+        assert efeito.nova_etapa == ("terapia", "descoberta")
 
     @pytest.mark.parametrize("servico", ["neuro", "parceiro"])
     async def test_outros_servicos_vao_para_a_coordenadora(self, servico):

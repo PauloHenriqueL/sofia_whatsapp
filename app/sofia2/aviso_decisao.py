@@ -5,6 +5,8 @@ decisão (etapa "decisao"). A escolha do aviso, tocada ou escrita, fica em
 `campos_fluxo["_escolha_aviso"]` (registro da LGPD: botão, data e hora, versão do texto
 e, quando escrita, o que a pessoa escreveu). A frase do Google e a dos vídeos seguem os
 interruptores e os links do painel; sem o link, a frase sai do texto (fatos 33 e 37).
+Os textos de preço saem nos valores que a pessoa viu (`texto_de_preco`, 60 dias), e o
+[Opções fora da Allos] da decisão leva às objeções (a resposta do motivo vai para lá).
 """
 
 import hashlib
@@ -14,6 +16,7 @@ from app.sofia2 import objecoes
 from app.sofia2.efeito import Botoes, Contexto, Efeito, Ferramenta, schema
 from app.sofia2.escolha import CLINICA_ALLOS, CLINICA_ESCOLA
 from app.sofia2.estado import registrar_campos
+from app.sofia2.identificacao_descoberta import texto_de_preco
 from app.sofia2.relogio import agora
 from app.sofia2.textos import textos
 
@@ -30,7 +33,6 @@ BOTAO_ALLOS, BOTAO_ESCOLA, BOTAO_FORA = (
     "Opções fora da Allos",
 )
 CLINICA_DO_BOTAO = {BOTAO_ALLOS: CLINICA_ALLOS, BOTAO_ESCOLA: CLINICA_ESCOLA}
-LIMITE_FRASE_DO_TRABALHO = 2
 LISTA_DE_NOTAS: Botoes = [(str(n), str(n)) for n in range(1, 11)]
 _PARA_OUTRA = {
     "aviso.escolha": (
@@ -79,12 +81,6 @@ def _apresentacao() -> list[tuple[str, None]]:
     return falas
 
 
-def _decisao() -> tuple[str, Botoes]:
-    texto = textos()["decisao.escolha"].bolhas[0]
-    texto = objecoes.com_ou_sem_videos(texto)
-    return texto, _botoes("decisao.escolha")
-
-
 def entrar_na_apresentacao() -> Efeito:
     """A apresentação termina em [Quero ver as opções]; a escolha da clínica vem depois do toque."""
     ver = textos()["apresentacao.ver_opcoes"].bolhas[0], _botoes("apresentacao.ver_opcoes")
@@ -92,12 +88,12 @@ def entrar_na_apresentacao() -> Efeito:
 
 
 async def ver_opcoes(ctx: Contexto, argumentos: dict) -> Efeito:
-    return Efeito(falas=[_decisao()], nova_etapa="decisao")
+    return Efeito(falas=[objecoes.decisao(ctx.estado)], nova_etapa="decisao")
 
 
 def _preco(nome: str):
     async def enviar(ctx: Contexto, argumentos: dict) -> Efeito:
-        return Efeito(falas=[(textos()[nome].bolhas[0], None)])
+        return Efeito(falas=[(texto_de_preco(ctx.estado, nome), None)])
 
     return enviar
 
@@ -141,20 +137,10 @@ async def oferecer_escolha(ctx: Contexto, argumentos: dict) -> Efeito:
     return Efeito(falas=[(argumentos["texto"], _botoes("aviso.escolha"))])
 
 
-def _fora_da_allos(estado) -> Efeito:
-    ouvidas = estado.campos_fluxo.get("_frase_do_trabalho", 0)
-    if ouvidas < LIMITE_FRASE_DO_TRABALHO:
-        registrar_campos(estado, _frase_do_trabalho=ouvidas + 1)
-        nome = "fora.motivo"
-    else:
-        nome = "fora.motivo_sem_frase"
-    return Efeito(falas=[(textos()[nome].bolhas[0], None)], nova_etapa="faixas")
-
-
 async def como_botao_decisao(ctx: Contexto, argumentos: dict) -> Efeito:
     botao = argumentos.get("botao")
     if botao == BOTAO_FORA:
-        return _fora_da_allos(ctx.estado)
+        return await objecoes.como_botao(ctx, argumentos)
     if botao not in CLINICA_DO_BOTAO:
         return Efeito(nota_ao_modelo="Nada registrado: botão fora da decisão.")
     registrar_campos(ctx.estado, clinica=CLINICA_DO_BOTAO[botao])

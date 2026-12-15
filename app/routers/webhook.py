@@ -45,6 +45,7 @@ from app.services import (
 )
 from app.sofia2 import estado as estado_sofia2
 from app.sofia2 import modo_equipe, turno
+from app.sofia2 import relogio as relogio_sofia2
 from app.sofia2.efeito import Contexto, Imagem
 from app.utils import mascarar_telefone
 
@@ -816,6 +817,13 @@ async def ingerir_mensagem(mensagem: dict[str, Any]) -> None:
                 texto = await _persistir_recebida(session, conversa, tipo, wamid, mensagem)
                 tipo_efetivo = tipo
 
+            sofia2 = contato.na_lista(numero, "numeros_sofia2")
+            if sofia2:
+                # A última mensagem da pessoa: a busca de lembretes (`agendador.vencidos`)
+                # e a ordem do funil no painel.
+                estado = await estado_sofia2.obter_ou_criar(session, conversa.id)
+                estado.ultima_mensagem_em = relogio_sofia2.agora()
+
             # Presença humana (UX): marca lida e, se o bot responde, "digitando…".
             if config_negocio.valor("simular_digitacao"):
                 await whatsapp_client.marcar_como_lida(
@@ -906,6 +914,12 @@ async def ingerir_mensagem(mensagem: dict[str, Any]) -> None:
                 await escalation.alertar_thaina(session, conversa, "audio_recebido")
                 await session.commit()
                 await _enviar_em_bolhas(session, conversa, numero, AUDIO_RECEBIDO)
+                return
+
+            if tipo_efetivo in midia.TIPOS_SUPORTADOS and sofia2:
+                # Sofia-2: com cobrança aberta o arquivo vai para a conferência no Asaas;
+                # sem ela, para a coordenadora (`turno.receber_anexo`).
+                await _anexo_sofia2(session, conversa, numero)
                 return
 
             if tipo_efetivo in midia.TIPOS_SUPORTADOS:
@@ -1207,6 +1221,18 @@ async def _responder_sofia2(session, conversa, numero: str, crise: bool = False)
         hamilton=hamilton_client.get_hamilton_client(),
     )
     falas = await turno.responder(ctx, llm_client.get_llm_client(), crise)
+    await session.commit()
+    await enviar_falas_sofia2(session, conversa, numero, falas)
+
+
+async def _anexo_sofia2(session, conversa, numero: str) -> None:
+    ctx = Contexto(
+        session=session,
+        conversa=conversa,
+        estado=await estado_sofia2.obter_ou_criar(session, conversa.id),
+        hamilton=hamilton_client.get_hamilton_client(),
+    )
+    falas = await turno.receber_anexo(ctx, llm_client.get_llm_client())
     await session.commit()
     await enviar_falas_sofia2(session, conversa, numero, falas)
 

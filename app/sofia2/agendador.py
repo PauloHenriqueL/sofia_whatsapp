@@ -196,10 +196,14 @@ def _fala(nome: str, estado: EstadoConversa, **valores) -> tuple[str, Botoes | N
 
 
 def _versao_da_frase(estado: EstadoConversa, nome: str) -> str:
-    """A versão com a frase "ajudo mesmo fora da Allos" enquanto ela a ouviu menos de duas vezes."""
+    """A versão com a frase "ajudo mesmo fora da Allos" enquanto ela a ouviu menos de duas
+    vezes; com a frase, o [Opções fora da Allos] desta mensagem sai sem ela."""
     if objecoes._ouviu_a_frase(estado):
         return f"{nome}_sem_frase"
     objecoes._contar_frase(estado)
+    est.registrar_campos(
+        estado, **{objecoes.FRASE_ACABOU_DE_SAIR: relogio.agora().isoformat()}
+    )
     return nome
 
 

@@ -21,11 +21,17 @@ from app.sofia2.textos import textos
 # trecho da pessoa (crise), o resumo do modelo ou o valor que o fluxo informa.
 # Fonte: contratos.md, seção 3.
 MOTIVOS: dict[str, tuple[str, bool]] = {
-    "crise": ('escreveu algo que indica risco imediato e já recebeu o CVV, o SAMU e o 190: "{}"', True),
+    "crise": (
+        'escreveu algo que indica risco imediato e já recebeu o CVV, o SAMU e o 190: "{}"',
+        True,
+    ),
     "pedido_humano": ("pediu para falar com uma pessoa", True),
     "nao_e_paciente": ("não procura atendimento: {}", True),
     "outro": ("precisa de você: {}", True),
-    "pagamento_nao_aparece": ("disse que pagou, e o pagamento não aparece no Asaas", False),
+    "pagamento_nao_aparece": (
+        "disse que pagou, e o pagamento não aparece no Asaas",
+        False,
+    ),
     "audio_sem_transcricao": ("mandou um áudio que não deu para abrir", True),
     "anexo_recebido": ("mandou um arquivo", True),
     "falha_ia": ("ficou sem resposta, porque a Sofia teve um problema", True),
@@ -46,7 +52,10 @@ MOTIVOS: dict[str, tuple[str, bool]] = {
         "precisa de outro terapeuta, porque o escolhido não pode atender",
         False,
     ),
-    "troca_de_terapeuta": ("vai trocar de terapeuta, e quem atendia precisa saber", False),
+    "troca_de_terapeuta": (
+        "vai trocar de terapeuta, e quem atendia precisa saber",
+        False,
+    ),
     "horario_tres_buscas": ("não achou horário em três buscas", True),
     "primeira_sessao_nao_resolvida": (
         "tinha a primeira sessão marcada para {}, e ela não aconteceu nem tem data nova",
@@ -59,7 +68,11 @@ MOTIVOS: dict[str, tuple[str, bool]] = {
 }
 
 # Texto que a pessoa recebe junto com o chamado.
-_PARA_A_PESSOA = {"crise": "crise.pessoa", "devolucao": "paciente.devolucao"}
+_PARA_A_PESSOA = {
+    "crise": "crise.pessoa",
+    "devolucao": "paciente.devolucao",
+    "anexo_recebido": "anexo.recebido",
+}
 
 # Limite de uma variável de modelo da Meta é 1024; a frase e o nome também entram nela.
 TAMANHO_MAXIMO_TRECHO = 400
@@ -110,7 +123,11 @@ async def chamar_coordenadora(
         estado.aviso_na_coordenadora = False
     conversa = await db.get(Conversa, estado.conversa_id)
     await registrar_evento(
-        db, estado.conversa_id, "chamado_coordenadora", estado.fluxo, estado.etapa,
+        db,
+        estado.conversa_id,
+        "chamado_coordenadora",
+        estado.fluxo,
+        estado.etapa,
         {"motivo": motivo, "passou_a_conversa": passa},
     )
     texto_da_pessoa = _PARA_A_PESSOA.get(motivo)

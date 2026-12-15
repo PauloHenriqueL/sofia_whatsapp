@@ -8,18 +8,32 @@ As ferramentas gerais que ainda não têm implementação própria (`registrar_p
 A identificação leva à descoberta e a ponte ao horário (atalhos de `identificacao_descoberta`):
 aqui a identificação passa antes pelo aviso, e quem chega ao horário pela identificação ou
 pela descoberta, sem ter pago, vai à apresentação.
+
+A devolução (`venda_encerrada_por`) e o fim do vínculo no Hamilton encerram a venda: a
+mensagem seguinte recomeça na identificação, como depois do fechamento dos 60 dias (T4.17).
 """
 
 import logging
 from functools import cache
 
-from app.services import config_negocio, conversation, escalation, llm_client, tools
+from sqlalchemy import select
+
+from app.models import Usuario
+from app.services import (
+    config_negocio,
+    conversation,
+    escalation,
+    hamilton_client,
+    llm_client,
+    tools,
+)
 from app.sofia2 import (
     acompanhamento,
     aviso_decisao,
     confirmacao,
     coordenadora,
     faixas,
+    garantias,
     horario,
     identificacao_descoberta,
     modo_equipe,
@@ -34,7 +48,7 @@ from app.sofia2 import (
 from app.sofia2 import estado as est
 from app.sofia2.chamada import FERRAMENTAS_DA_VENDA, FERRAMENTAS_GERAIS, montar_system
 from app.sofia2.efeito import Botoes, Contexto, Efeito, Ferramenta
-from app.sofia2.textos import carregar_fatos, carregar_prompts
+from app.sofia2.textos import carregar_fatos, carregar_prompts, textos
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +56,9 @@ Falas = list[tuple[str, Botoes | None]]
 
 OBJECOES = "terapia/objecoes"
 IDENTIFICACAO = "nucleo/identificacao"
+# O tipo de quebra que só troca o terapeuta (`principais.models.ALTA_REENCAMINHAMENTO` no
+# Hamilton): a mensalidade continua e a pessoa segue paciente.
+QUEBRA_REENCAMINHAMENTO = "Solicitação de reencaminhamento"
 PAGAMENTO_DADOS_HORARIO = "terapia/pagamento-dados-horario"
 DA_TERAPIA = {
     "aviso": ("terapia/aviso", aviso_decisao.FERRAMENTAS_AVISO),
@@ -180,7 +197,7 @@ async def _chamar(ctx: Contexto, motivo: str, resumo: str) -> tuple[Falas, bool]
         ctx.session, ctx.estado, motivo, resumo.strip() or "sem detalhe"
     )
     if saida.passou_a_conversa:
-        motivo_escalada = motivo if motivo in tools.MOTIVOS_ESCALADA else "outro"
+        motivo_escalada = motivo if motivo in tools.MOTIVO_LABELS else "outro"
         await escalation.registrar_escalada(
             ctx.session, ctx.conversa, motivo_escalada, f"{saida.quem} {saida.motivo}"
         )
@@ -265,6 +282,31 @@ async def _etapa_nao_ligada(ctx: Contexto) -> Falas:
     return [*falas, (escalation.aviso_passei(), None)]
 
 
+async def _venda_encerrada(ctx: Contexto) -> str | None:
+    """Por que a venda acabou: a devolução, ou o fim do vínculo (a última quebra no Hamilton
+    não é reencaminhamento e o paciente não tem terapeuta atual). None se ela segue."""
+    estado = ctx.estado
+    if estado.fluxo is None or estado.modo == "equipe":
+        return None
+    if por := estado.campos_fluxo.get("venda_encerrada_por"):
+        return por
+    paciente_id = modo_paciente._paciente_id(estado)
+    if (estado.fluxo, estado.etapa) != ("terapia", "paciente") or not paciente_id:
+        return None
+    try:
+        vinculo = await ctx.hamilton._ler_sofia2(f"pacientes/{paciente_id}/vinculo/")
+    except hamilton_client.HamiltonError:
+        return None
+    quebra = vinculo.get("ultima_quebra")
+    if (
+        quebra
+        and quebra.get("tipo") != QUEBRA_REENCAMINHAMENTO
+        and not vinculo.get("terapeuta_atual")
+    ):
+        return "fim_do_vinculo"
+    return None
+
+
 async def _reconhecer(ctx: Contexto) -> tuple[Falas, bool]:
     """Primeira mensagem sem fluxo: quem é pelo Hamilton (equipe, paciente ou venda). Devolve
     (falas, a pergunta do atendimento saiu e o turno para aí)."""
@@ -306,6 +348,11 @@ async def responder(ctx: Contexto, llm, crise: bool = False) -> Falas:
             (b, None)
             for b in await coordenadora.devolver_a_sofia(ctx.session, ctx.estado)
         ]
+    if por := await _venda_encerrada(ctx):
+        identificacao_descoberta.recomecar_venda(ctx.estado)
+        await est.mudar_etapa(
+            ctx.session, ctx.estado, None, None, "venda_encerrada", {"por": por}
+        )
     cumprimento, perguntou = await _reconhecer(ctx)
     falas += cumprimento
     if perguntou:
@@ -324,17 +371,38 @@ async def responder(ctx: Contexto, llm, crise: bool = False) -> Falas:
         )
         return [*falas, *await _aplicar(ctx, llm, historico, resp, disponiveis)]
     except llm_client.LLMError as exc:
-        if ctx.estado.modo == "equipe":
-            # Quem escreve é da equipe: a conversa não passa para a coordenadora.
-            await escalation.alertar_thaina(
-                ctx.session, ctx.conversa, escalation.MOTIVO_FALHA_IA
-            )
-            return falas
-        texto = await escalation.escalar_por_falha_ia(
-            ctx.session, ctx.conversa, isinstance(exc, llm_client.LLMContaBloqueada)
-        )
-        ctx.estado.na_coordenadora_desde = relogio.agora()
-        return [*falas, (texto, None)]
+        return [*falas, *await _falha(ctx, isinstance(exc, llm_client.LLMContaBloqueada))]
+
+
+async def _falha(ctx: Contexto, conta_bloqueada: bool = False) -> Falas:
+    """`falha.ia`: o modelo não respondeu, ou as garantias não deixaram nada dele. Quem é da
+    equipe recebe a segunda versão e a conversa não passa; os outros passam para a coordenadora."""
+    if ctx.estado.modo == "equipe":
+        await escalation.alertar_thaina(ctx.session, ctx.conversa, escalation.MOTIVO_FALHA_IA)
+        return [(textos()["falha.ia"].bolhas[1], None)]
+    texto = await escalation.escalar_por_falha_ia(ctx.session, ctx.conversa, conta_bloqueada)
+    ctx.estado.na_coordenadora_desde = relogio.agora()
+    return [(texto, None)]
+
+
+async def receber_anexo(ctx: Contexto, llm) -> Falas:
+    """Imagem ou documento (a Sofia não vê o conteúdo). Com cobrança aberta, todo arquivo é
+    tratado como comprovante e conferido no Asaas: a etapa do pagamento, ou quem já é
+    paciente com a mensalidade em aberto. Fora disso, `anexo.recebido` e a coordenadora."""
+    estado = ctx.estado
+    efeito = None
+    if (estado.fluxo, estado.etapa) == ("terapia", "pagamento") and estado.campos_fluxo.get(
+        "_mensalidade"
+    ):
+        efeito = await pagamento_dados.conferir_pagamento(ctx, {})
+    elif estado.modo == "paciente":
+        efeito = await modo_paciente.conferir_pagamento(ctx, {})
+        # Em dia (nota) não há cobrança aberta; sem a ficha ou sem o Hamilton, o chamado
+        # do arquivo já leva a coordenadora a conferir.
+        if efeito.nota_ao_modelo or efeito.chamar_coordenadora:
+            efeito = None
+    efeito = efeito or Efeito(chamar_coordenadora=("anexo_recebido", ""))
+    return await aplicar_efeito(ctx, efeito, "anexo", llm)
 
 
 async def _aplicar(
@@ -342,7 +410,7 @@ async def _aplicar(
 ) -> Falas:
     """`ultima`: resposta da segunda chamada; sem fala fixa, vale o texto dela."""
     if not resp.tool_calls:
-        return [(resp.texto, None)] if resp.texto else []
+        return await _do_modelo(ctx, llm, historico, resp.texto, sozinha=True)
     falas: Falas = []
     notas: list[str] = []
     etapa_antes = (ctx.estado.fluxo, ctx.estado.etapa)
@@ -368,11 +436,11 @@ async def _aplicar(
             return falas or [(escalation.aviso_passei(), None)]
     if falas:
         if notas:
-            return [*await _texto_do_modelo(ctx, historico, llm, notas), *falas]
+            return [*await _texto_do_modelo(ctx, historico, llm, notas, sozinha=False), *falas]
         return falas
     mudou = (ctx.estado.fluxo, ctx.estado.etapa) != etapa_antes
     if ultima or (resp.texto and not (mudou or notas)):
-        return [(resp.texto, None)] if resp.texto else []
+        return await _do_modelo(ctx, llm, historico, resp.texto, sozinha=True)
     return await _segunda_chamada(ctx, llm, historico, notas)
 
 
@@ -380,15 +448,61 @@ def _com_notas(historico, notas: list[str]) -> list:
     return [*historico, *({"role": "system", "content": n} for n in notas)]
 
 
-async def _texto_do_modelo(ctx: Contexto, historico, llm, notas: list[str]) -> Falas:
+async def _texto_do_modelo(
+    ctx: Contexto, historico, llm, notas: list[str], sozinha: bool = True
+) -> Falas:
     """A frase do modelo que vem antes das falas fixas (ex.: o horário que foi ocupado)."""
     etapa = _etapa(ctx.estado)
     if etapa is None:
         return []
-    resp = await llm.gerar_resposta(
-        _com_notas(historico, notas), system_prompt=await _system(ctx, etapa[0])
-    )
-    return [(resp.texto, None)] if resp.texto else []
+    mensagens = _com_notas(historico, notas)
+    resp = await llm.gerar_resposta(mensagens, system_prompt=await _system(ctx, etapa[0]))
+    return await _do_modelo(ctx, llm, mensagens, resp.texto, sozinha)
+
+
+_REFAZER = (
+    "A sua resposta não foi enviada: trazia valor em reais ou o nome de alguém da equipe. "
+    "Preço só sai pelas mensagens prontas, e a equipe é \"a coordenadora da clínica\". "
+    "Escreva a resposta de novo, sem valor e sem nome da equipe."
+)
+
+
+async def _do_modelo(
+    ctx: Contexto, llm, mensagens, texto: str | None, sozinha: bool
+) -> Falas:
+    """O texto do modelo pelas garantias de saída (`garantias.preparar`). Com valor em reais,
+    ou com o nome da equipe ocupando mais da metade, o modelo refaz uma vez, sem ferramentas;
+    se insistir (ou falhar), o corte vale. Nome da equipe só é cortado para quem não é da
+    equipe. `sozinha`: é a resposta inteira, e não sobrar nada vira `falha.ia`."""
+    if not texto:
+        return []
+    equipe = []
+    if ctx.estado.modo != "equipe":
+        equipe = (
+            await ctx.session.execute(select(Usuario.nome).where(Usuario.ativo))
+        ).scalars().all()
+    opcoes = {
+        "equipe": equipe,
+        "nome_da_pessoa": ctx.estado.nome,
+        "terapeuta": (ctx.estado.campos_fluxo.get("marcacao") or {}).get("primeiro_nome"),
+    }
+    saida = garantias.preparar(texto, **opcoes)
+    if saida.refazer:
+        refeito = None
+        etapa = _etapa(ctx.estado)
+        if etapa:
+            try:
+                resp = await llm.gerar_resposta(
+                    _com_notas(mensagens, [_REFAZER]),
+                    system_prompt=await _system(ctx, etapa[0]),
+                )
+                refeito = resp.texto
+            except llm_client.LLMError:
+                pass  # vale o corte do texto original
+        saida = garantias.preparar(refeito or texto, refeita=True, **opcoes)
+    if saida.bolhas:
+        return [("\n\n".join(saida.bolhas), None)]
+    return await _falha(ctx) if sozinha else []
 
 
 async def _segunda_chamada(ctx: Contexto, llm, historico, notas: list[str]) -> Falas:

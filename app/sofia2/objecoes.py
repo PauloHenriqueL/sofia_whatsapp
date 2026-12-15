@@ -9,20 +9,34 @@ O banco é `fluxos/terapia/argumentos.md` (um título `###` por grupo; cada argu
     _caminho_do_valor: tira do banco o que leva à Clínica Allos
     _pitch_feito: o pitch acontece uma vez por conversa
     _ouviu_fora: passou por [Opções fora da Allos] (o fechamento sai sem a frase)
-    _frase_do_trabalho: quantas vezes ouviu que a Sofia ajuda mesmo fora da Allos
+    _frase_do_trabalho: quantas vezes a pessoa ouviu que a Sofia ajuda mesmo fora da
+        Allos, contando todas as vendas (não recomeça em `recomecar_venda`)
     _cobranca_adiada: a escolha com data distante já passou a vez ao modelo
+    _frase_acabou_de_sair: quando a retomada 2 ou o lembrete disse a frase; o
+        [Opções fora da Allos] sai sem ela se é a primeira mensagem da pessoa depois
+        disso (qualquer outra mensagem no meio invalida a marca)
+O [Opções fora da Allos] da decisão também passa por `como_botao`: a resposta à
+pergunta do motivo vem para este prompt.
 """
 
 import re
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from functools import cache
 
+from sqlalchemy import select
+
+from app.models import Mensagem
 from app.services import config_negocio
 from app.sofia2 import estado as est
 from app.sofia2.efeito import Botoes, Contexto, Efeito, Ferramenta, schema
 from app.sofia2.escolha import CLINICA_ALLOS, CLINICA_ESCOLA
-from app.sofia2.identificacao_descoberta import OUTRA
+from app.sofia2.identificacao_descoberta import (
+    OUTRA,
+    fez_descoberta,
+    texto_de_preco,
+    valores_vistos,
+)
 from app.sofia2.relogio import agora
 from app.sofia2.textos import RAIZ_PACOTE, _citacoes, textos
 
@@ -32,6 +46,7 @@ LEVAM_A_CLINICA_ALLOS = frozenset(
     {"clinica_allos_opcao", "garantia_clinica_allos", "quem_pode_financia"}
 )
 LIMITE_DA_FRASE = 2
+FRASE_ACABOU_DE_SAIR = "_frase_acabou_de_sair"
 ADIA_COBRANCA = timedelta(weeks=2)
 
 CLINICAS = {"Clínica Allos": CLINICA_ALLOS, "Clínica-escola": CLINICA_ESCOLA}
@@ -116,12 +131,6 @@ def com_ou_sem_videos(texto: str) -> str:
     return _FRASE_DOS_VIDEOS.sub("", texto)
 
 
-def _fez_descoberta(estado) -> bool:
-    return bool(
-        estado.campos_fluxo.get("formulacao") or estado.campos_fluxo.get("motivo")
-    )
-
-
 def _texto(arg: Argumento, estado, vinculo_ruim: bool = False) -> str | None:
     """A versão que vale para a pessoa, com os marcadores; None se falta um valor."""
     segunda = {
@@ -155,7 +164,7 @@ def _na_ordem_do_painel(argumentos: list[Argumento]) -> list[Argumento]:
 def _disponiveis(estado) -> list[Argumento]:
     campos = estado.campos_fluxo
     fora = {*NUNCA_AO_MODELO, *campos.get("argumentos_usados", [])}
-    if not _fez_descoberta(estado):
+    if not fez_descoberta(estado):
         fora.add("escolha_pelo_que_contou")
     if campos.get("_caminho_do_valor"):
         fora |= LEVAM_A_CLINICA_ALLOS
@@ -266,7 +275,7 @@ async def pitch_do_valor(ctx: Contexto, argumentos: dict) -> Efeito:
     if estado.campos_fluxo.get("_pitch_feito"):
         return await como_botao(ctx, {"botao": OUTRAS_OPCOES})
     trecho = (argumentos.get("trecho") or "").strip()
-    if not _fez_descoberta(estado) or not trecho:
+    if not fez_descoberta(estado) or not trecho:
         trecho = "o que te trouxe até aqui"
     custo = (
         banco()["custo_de_nao_fazer"].versoes[0].replace("{{o que ela contou}}", trecho)
@@ -321,14 +330,40 @@ def _escolher_clinica(estado, clinica: str) -> Efeito:
     return Efeito(nova_etapa="pagamento")
 
 
+async def _frase_acabou_de_sair(ctx: Contexto) -> bool:
+    """A frase saiu na retomada 2 ou no lembrete, e a mensagem anterior da pessoa a este
+    toque é de antes dele (nenhuma outra mensagem dela no meio)."""
+    marca = ctx.estado.campos_fluxo.get(FRASE_ACABOU_DE_SAIR)
+    if not marca:
+        return False
+    # A primeira é este toque, que o webhook grava antes do turno.
+    recebidas = (
+        await ctx.session.scalars(
+            select(Mensagem.criada_em)
+            .where(
+                Mensagem.conversa_id == ctx.estado.conversa_id,
+                Mensagem.direcao == "recebida",
+            )
+            .order_by(Mensagem.id.desc())
+            .limit(2)
+        )
+    ).all()
+    if len(recebidas) < 2:
+        return True
+    anterior = recebidas[1]
+    anterior = anterior if anterior.tzinfo else anterior.replace(tzinfo=UTC)
+    return anterior < datetime.fromisoformat(marca)
+
+
 async def como_botao(ctx: Contexto, argumentos: dict) -> Efeito:
     estado, botao = ctx.estado, argumentos.get("botao")
     _marcar(ctx, False)
     if botao in CLINICAS:
         return _escolher_clinica(estado, CLINICAS[botao])
     if botao == FORA:
-        est.registrar_campos(estado, _ouviu_fora=True)
-        if _ouviu_a_frase(estado):
+        acabou_de_sair = await _frase_acabou_de_sair(ctx)
+        est.registrar_campos(estado, _ouviu_fora=True, **{FRASE_ACABOU_DE_SAIR: None})
+        if acabou_de_sair or _ouviu_a_frase(estado):
             falas = _fala("fora.motivo_sem_frase")
         else:
             _contar_frase(estado)
@@ -341,15 +376,23 @@ async def como_botao(ctx: Contexto, argumentos: dict) -> Efeito:
     if botao == ME_CHAMA:
         return Efeito(falas=_fala("retomada.quando"))
     if botao == ME_RELEMBRA:
-        (texto,) = textos()["decisao.escolha"].bolhas
-        texto = com_ou_sem_videos(texto)
-        return Efeito(falas=[(texto, _botoes("decisao.escolha"))])
+        return Efeito(falas=[decisao(estado)])
     return Efeito(nota_ao_modelo=f"Botão {botao} não existe nesta etapa.")
 
 
+def decisao(estado) -> tuple[str, Botoes | None]:
+    """A escolha da clínica nos valores que a pessoa viu (ou nos do painel, vencidos)."""
+    texto = com_ou_sem_videos(texto_de_preco(estado, "decisao.escolha"))
+    return texto, _botoes("decisao.escolha")
+
+
 async def enviar_valores(ctx: Contexto, argumentos: dict) -> Efeito:
+    """Vencidos os 60 dias do valor visto, vale o painel, com a decisão mostrada de novo."""
     _marcar(ctx, False)
-    return Efeito(falas=_fala("preco.valores"))
+    estado = ctx.estado
+    if estado.campos_fluxo.get("_valores_vistos") and not valores_vistos(estado):
+        return Efeito(falas=[decisao(estado)])
+    return Efeito(falas=[(texto_de_preco(estado, "preco.valores"), None)])
 
 
 async def registrar_condicao(ctx: Contexto, argumentos: dict) -> Efeito:

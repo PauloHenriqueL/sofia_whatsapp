@@ -1,8 +1,9 @@
 """Garantias de saída: o que o código impede que o modelo mande ao paciente.
 
 Valor em reais escrito pelo modelo (preço só sai por texto fixo), nome de gente da
-equipe, vocativo com nome errado, JSON, marcadores e lixo de formatação. A
-divisão em bolhas é a de sempre, pela linha em branco.
+equipe (o completo em qualquer forma; o primeiro só com maiúscula e se não for palavra
+comum), vocativo com nome errado, JSON, marcadores e lixo de formatação. A divisão em
+bolhas é a de sempre, pela linha em branco.
 
 Cortar é cortar a frase inteira: tirar só o pedaço deixaria uma frase quebrada.
 O que sai nunca é logado (LGPD).
@@ -37,7 +38,8 @@ _FORMATACAO = (
 
 @dataclass(frozen=True)
 class Saida:
-    """`refazer`: o modelo deve escrever de novo, sem valor em reais; `bolhas` vem vazio."""
+    """`refazer`: o modelo deve escrever de novo, sem valor em reais nem nome da equipe;
+    `bolhas` vem vazio."""
 
     bolhas: list[str]
     refazer: bool = False
@@ -61,21 +63,39 @@ def _sem_formatacao(texto: str) -> str:
     return texto
 
 
+# Primeiro nome que também é palavra comum, ou do próprio sistema: não corta sozinho.
+_PRIMEIRO_NOME_COMUM = frozenset(
+    "sofia allos equipe admin teste coordenacao "
+    "graca clara dores vitoria luz paz rosa flor sol gloria socorro".split()
+)
+
+
 def _citacao_da_equipe(equipe: Iterable[str], nome_da_pessoa: str | None):
-    """Casa a frase que cita alguém da equipe, pelo nome todo ou pelo primeiro.
+    """Casa a frase que cita alguém da equipe: pelo nome completo em qualquer forma, ou pelo
+    primeiro nome escrito com inicial maiúscula e fora de `_PRIMEIRO_NOME_COMUM`.
 
     Nome que a própria pessoa também tem ("Amanda") não vale: cortaria o "Oi, Amanda".
     """
     dela = {_sem_acento(p) for p in re.findall(r"\w+", nome_da_pessoa or "")}
-    nomes = set()
+    completos, primeiros = set(), set()
     for nome in equipe:
-        completo = _sem_acento(nome).strip()
-        primeiro = completo.split()[0] if completo else ""
-        nomes.update(n for n in (completo, primeiro) if len(n) >= 3 and n not in dela)
-    if not nomes:
-        return lambda frase: False
-    padrao = re.compile(r"\b(?:" + "|".join(map(re.escape, nomes)) + r")\b")
-    return lambda frase: bool(padrao.search(_sem_acento(frase)))
+        partes = [_sem_acento(p) for p in re.findall(r"\w+", nome)]
+        if len(partes) > 1:
+            completos.add(" ".join(partes))
+        if partes and len(partes[0]) >= 3 and partes[0] not in dela | _PRIMEIRO_NOME_COMUM:
+            primeiros.add(partes[0])
+    padrao = re.compile(
+        r"\b(?:" + "|".join(re.escape(n).replace(r"\ ", r"\W+") for n in completos) + r")\b"
+    ) if completos else None
+
+    def cita(frase: str) -> bool:
+        if padrao and padrao.search(_sem_acento(frase)):
+            return True
+        return any(
+            p[0].isupper() and _sem_acento(p) in primeiros for p in re.findall(r"\w+", frase)
+        )
+
+    return cita
 
 
 def _sem_vocativo_errado(texto: str, nome: str | None) -> str:
@@ -104,14 +124,18 @@ def preparar(
     `equipe`: nomes que não podem chegar ao paciente. `terapeuta`: o da própria
     pessoa, que só entra onde o modelo escreveu `{{terapeuta}}`. `refeita`: é a
     segunda tentativa; se o valor em reais insiste, a frase dele é cortada em vez
-    de pedir de novo.
+    de pedir de novo. O corte do nome da equipe que tira tudo ou mais da metade do
+    texto também pede para refazer, uma vez.
     """
     limpo = _sem_formatacao(saida.limpar(texto))
     if tem_valor_em_reais(limpo):
         if not refeita:
             return Saida([], refazer=True)
         limpo = _cortar_frases(limpo, tem_valor_em_reais)
-    limpo = _cortar_frases(limpo, _citacao_da_equipe(equipe, nome_da_pessoa))
+    sem_equipe = _cortar_frases(limpo, _citacao_da_equipe(equipe, nome_da_pessoa))
+    if not refeita and len(sem_equipe) * 2 < len(limpo):
+        return Saida([], refazer=True)
+    limpo = sem_equipe
     limpo = _sem_vocativo_errado(limpo, nome_da_pessoa)
     if terapeuta:
         limpo = limpo.replace(MARCADOR_TERAPEUTA, terapeuta)

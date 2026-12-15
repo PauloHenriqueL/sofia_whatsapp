@@ -4,12 +4,19 @@ Funções puras sobre o estado: gravam com `registrar_campos` (que mascara CPF) 
 devolvem o `Efeito` que o turno aplica. `para_quem` vale "si" (a terapia é para quem
 escreve) ou "outra"; `campos_fluxo["paciente"]` é como a Sofia chama o paciente até saber
 o nome ("a sua filha"), e o que a descoberta conta dele fica em `sobre_o_paciente`.
+
+"Conversa", para o pitch e os argumentos, é a venda aberta: recomeça (`recomecar_venda`)
+quando quem volta a escrever, depois do fechamento dos 60 dias, da devolução ou do fim do
+vínculo, se identifica de novo. O estado é um por número de WhatsApp (`conversa` tem o
+número único), então o que vale "por pessoa" fica nele e atravessa as vendas: a frase do
+trabalho (`_frase_do_trabalho`), os valores vistos (`_valores_vistos`) e a descoberta.
 """
 
-from datetime import date
+from datetime import date, datetime, timedelta
 
 from app.services import config_negocio
 from app.sofia2 import estado as est
+from app.sofia2 import reconhecimento
 from app.sofia2.efeito import Botoes, Contexto, Efeito, Ferramenta, schema
 from app.sofia2.relogio import agora
 from app.sofia2.textos import textos
@@ -19,6 +26,66 @@ MAIORIDADE = 18
 IDADE_MINIMA_SEM_COORDENADORA = 11
 LISTA_DE_NOTAS: Botoes = [(str(n), str(n)) for n in range(1, 11)]
 _FLUXO_DO_SERVICO = {"neuro": "neuro", "parceiro": "parceiros"}
+VALOR_VISTO_VALE = timedelta(days=60)
+TEXTOS_DE_PRECO = (
+    "preco.na_apresentacao",
+    "preco.antes_da_apresentacao",
+    "preco.valores",
+    "preco.valores_faixa",
+    "decisao.escolha",
+)
+# O que atravessa as vendas (por pessoa); o resto do estado é da venda e some no recomeço.
+CAMPOS_DA_PESSOA = frozenset(
+    {
+        # descoberta (e o contato dos 60 dias, que pertence a ela)
+        "motivo",
+        "terapia_anterior",
+        "obrigatorio",
+        "preferencias",
+        "periodo",
+        "cidade",
+        "sinais",
+        "sobre_o_paciente",
+        "paciente",
+        "formulacao",
+        "formulacao_status",
+        "_formulacoes_enviadas",
+        "nota_geral_antes",
+        "nota_problema_antes",
+        "data_descoberta",
+        "aviso_60_dias",
+        "_escolha_aviso",
+        "data_contato_60_dias",
+        "situacao_hamilton",
+        "nota_geral_depois",
+        "nota_problema_depois",
+        "terapia_fora",
+        "mais_importante",
+        "nova_formulacao",
+        "nova_nota_agora",
+        "nova_nota_antes",
+        "melhorou",
+        "motivo_saida",
+        "motivo_saida_categoria",
+        "indicacao_usada",
+        "pedido_final",
+        "resposta_contato",
+        "indicacoes_fora",
+        "pedido_google_enviado",
+        # a frase do trabalho e o valor visto
+        "_frase_do_trabalho",
+        "_valores_vistos",
+        # quem é
+        reconhecimento.CAMPO_RECONHECIDO,
+        "paciente_hamilton_id",
+        "nome_completo",
+        "genero",
+        "whatsapp_paciente",
+        "parceiro",
+        "parte",
+        "captacao_id",
+    }
+)
 
 _TEXTO = {"type": "string"}
 _PEDIDOS_DE_FORA = {
@@ -46,6 +113,46 @@ def _fala_fixa(nome: str) -> tuple[str, Botoes | None]:
     return textos()[nome].bolhas[0], _botoes(nome)
 
 
+def fez_descoberta(estado) -> bool:
+    return bool(
+        estado.campos_fluxo.get("formulacao") or estado.campos_fluxo.get("motivo")
+    )
+
+
+def valores_vistos(estado) -> dict:
+    """Os textos de preço como a pessoa os viu; vazio depois de 60 dias do primeiro."""
+    vistos = estado.campos_fluxo.get("_valores_vistos")
+    if vistos and agora() - datetime.fromisoformat(vistos["em"]) <= VALOR_VISTO_VALE:
+        return vistos
+    return {}
+
+
+def texto_de_preco(estado, nome: str, valores: dict | None = None) -> str:
+    """Um dos `TEXTOS_DE_PRECO` como a pessoa o viu. No primeiro preço mostrado, todos são
+    copiados de uma vez e a cópia vale 60 dias, mesmo que o painel mude; depois, vale o
+    painel e o prazo recomeça. `valores` troca os marcadores ({{faixa}}...)."""
+    vistos = valores_vistos(estado)
+    if not vistos:
+        vistos = {
+            "em": agora().isoformat(),
+            **{n: textos()[n].bolhas[0] for n in TEXTOS_DE_PRECO},
+        }
+        est.registrar_campos(estado, _valores_vistos=vistos)
+    texto = vistos[nome]
+    for marcador, valor in (valores or {}).items():
+        texto = texto.replace(f"{{{{{marcador}}}}}", str(valor))
+    return texto
+
+
+def recomecar_venda(estado) -> None:
+    """Nova venda para quem volta a escrever: só `CAMPOS_DA_PESSOA` ficam; pitch,
+    argumentos, escolha, fila, pagamento, marcação e as marcas e prazos da venda somem."""
+    estado.campos_fluxo = {
+        k: v for k, v in estado.campos_fluxo.items() if k in CAMPOS_DA_PESSOA
+    }
+    estado.modo, estado.nao_vai_seguir_em, estado.retomada_em = "venda", None, None
+
+
 def _pedir_disponibilidade(estado) -> Efeito:
     texto = textos()["horario.disponibilidade"]
     fala = (
@@ -64,12 +171,10 @@ def _faltam_na_terapia(argumentos: dict) -> list[str]:
 
 
 async def registrar_identificacao(ctx: Contexto, argumentos: dict) -> Efeito:
-    """Terapia segue para a descoberta (com a nota geral, quando é para si).
-
-    ATALHO DE TESTE: o aviso e a escolha ([Pode perguntar] / [Só pelo horário]) ainda não
-    existem na Sofia-2, então a terapia pula direto para a descoberta; quem volta sem
-    mudança pula a apresentação (que também não existe) e vai ao horário. Neuro e
-    parceiro vão à etapa "entrar" do seu fluxo, que o turno resolve com o `entrar` dele.
+    """Terapia segue para a descoberta (com a nota geral, quando é para si), que o turno
+    troca pelo aviso. Quem volta, fez a descoberta e diz que nada mudou vai ao horário,
+    que o turno troca pela apresentação. Neuro e parceiro vão à etapa "entrar" do seu
+    fluxo, que o turno resolve com o `entrar` dele.
     """
     estado = ctx.estado
     servico = argumentos["servico"]
@@ -80,6 +185,7 @@ async def registrar_identificacao(ctx: Contexto, argumentos: dict) -> Efeito:
         argumentos = {**argumentos, "idade": estado.idade}  # quem volta já disse a idade
     if faltam := _faltam_na_terapia(argumentos):
         return Efeito(nota_ao_modelo=f"Nada registrado: falta {', '.join(faltam)}.")
+    recomecar_venda(estado)
     estado.para_quem = argumentos["para_quem"]
     estado.idade = argumentos["idade"]
     if estado.para_quem == SI and estado.idade < MAIORIDADE:
@@ -95,7 +201,7 @@ async def registrar_identificacao(ctx: Contexto, argumentos: dict) -> Efeito:
             if estado.na_coordenadora_desde is None:
                 return Efeito(chamar_coordenadora=("menor_11", str(estado.idade)))
             return Efeito()
-    if argumentos.get("mudou") is False:
+    if argumentos.get("mudou") is False and fez_descoberta(estado):
         return _pedir_disponibilidade(estado)
     falas = (
         [(textos()["descoberta.nota_geral"].bolhas[0], LISTA_DE_NOTAS)]
@@ -110,7 +216,7 @@ async def enviar_opcoes(ctx: Contexto, argumentos: dict) -> Efeito:
 
 
 async def enviar_mensagem_preco(ctx: Contexto, argumentos: dict) -> Efeito:
-    return Efeito(falas=[_fala_fixa("preco.antes_da_apresentacao")])
+    return Efeito(falas=[(texto_de_preco(ctx.estado, "preco.antes_da_apresentacao"), None)])
 
 
 async def registrar_descoberta(ctx: Contexto, argumentos: dict) -> Efeito:

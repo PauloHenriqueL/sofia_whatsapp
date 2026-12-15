@@ -36,6 +36,7 @@ from app.sofia2.identificacao_descoberta import (
     OUTRA,
     SI,
     _pedir_disponibilidade,
+    texto_de_preco,
 )
 from app.sofia2.relogio import agora
 from app.sofia2.textos import MAX_CARACTERES_BOTAO, textos
@@ -423,11 +424,13 @@ async def oferecer_escolha(ctx: Contexto, argumentos: dict) -> Efeito:
 async def enviar_valores(ctx: Contexto, argumentos: dict) -> Efeito:
     faixa = _faixa(ctx.estado)
     if faixa:
-        (texto,) = textos()["preco.valores_faixa"].renderizar(
-            {"faixa": faixa, "sessão da faixa": SESSAO_DA_FAIXA[faixa]}
+        texto = texto_de_preco(
+            ctx.estado,
+            "preco.valores_faixa",
+            {"faixa": faixa, "sessão da faixa": SESSAO_DA_FAIXA[faixa]},
         )
     else:
-        texto = textos()["preco.valores"].bolhas[0]
+        texto = texto_de_preco(ctx.estado, "preco.valores")
     return Efeito(falas=[(texto, None)])
 
 
