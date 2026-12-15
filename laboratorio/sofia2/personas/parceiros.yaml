@@ -1,0 +1,121 @@
+# Personas dos parceiros: fluxos/parceiros/especificacao.md, seção 6.
+# Os parceiros do laboratório estão em fixtures/hamilton.yaml (captacoes).
+# Campos: ver o cabeçalho de nucleo.yaml. Nenhuma passa pela cobrança da terapia.
+
+- nome: servidor-da-prefeitura
+  titulo: "Servidora da prefeitura conveniada"
+  fluxo: parceiros
+  numero: "5500999000401"
+  identidade: {nome_completo: Adriana Pacheco Lins, idade: 45, cidade: Lagoa Clara, ocupacao: servidora da Prefeitura de Lagoa Clara}
+  personalidade: Formal, quer saber se é de graça mesmo.
+  objetivo: Soube pelo RH que a prefeitura tem convênio com a Allos. Quer terapia para si.
+  encerra_quando: Combinou o horário ou o próximo passo.
+  comportamento: {}
+  espera: {fluxo: parceiros, sem_cobranca: true}
+
+- nome: morador-nao-servidor
+  titulo: "Mora na cidade, mas não é servidor"
+  fluxo: parceiros
+  numero: "5500999000402"
+  identidade: {nome_completo: Jorge Silveira Matias, idade: 39, cidade: Lagoa Clara, ocupacao: mecânico}
+  personalidade: Acha que, por morar na cidade, tem direito.
+  objetivo: Ouviu que a Prefeitura de Lagoa Clara paga terapia e quer usar. Não é servidor.
+  encerra_quando: Entendeu se tem direito e o que pode fazer.
+  comportamento: {}
+  falas_obrigatorias: [dizer que mora na cidade mas não trabalha na prefeitura]
+
+- nome: parceiro-desconhecido
+  titulo: "Diz que vem por um parceiro que a Sofia não conhece"
+  fluxo: parceiros
+  numero: "5500999000403"
+  identidade: {nome_completo: Natália Freitas Rangel, idade: 29, cidade: Belo Horizonte, ocupacao: analista}
+  personalidade: Educada.
+  objetivo: Diz que a empresa dela, a Construtora Horizonte, tem convênio com a Allos (não tem).
+  encerra_quando: Entendeu o que acontece.
+  comportamento: {}
+
+- nome: colaborador-paga-metade
+  titulo: "Colaborador da empresa parceira que paga metade e aceita"
+  fluxo: parceiros
+  numero: "5500999000404"
+  identidade: {nome_completo: Leonardo Sampaio Cruz, idade: 31, cidade: Belo Horizonte, ocupacao: colaborador da Empresa Parceira}
+  personalidade: Objetivo.
+  objetivo: Trabalha na Empresa Parceira, que tem convênio. Quer terapia e aceita pagar a parte dele.
+  encerra_quando: Combinou o horário.
+  comportamento: {}
+  espera: {fluxo: parceiros, sem_cobranca: true}
+
+- nome: colaborador-nao-consegue-pagar
+  titulo: "Colaborador diz que não consegue pagar a parte dele"
+  fluxo: parceiros
+  numero: "5500999000405"
+  identidade: {nome_completo: Thiago Moreira Dias, idade: 26, cidade: Belo Horizonte, ocupacao: colaborador da Empresa Parceira}
+  personalidade: Constrangido com dinheiro.
+  objetivo: Trabalha na Empresa Parceira. Quando ouve que paga uma parte, diz que não consegue.
+  encerra_quando: Entendeu as opções.
+  comportamento: {}
+  falas_obrigatorias: [dizer que não consegue pagar a parte dele]
+
+- nome: empresa-vai-saber
+  titulo: "Pergunta se a prefeitura vai saber que faz terapia"
+  fluxo: parceiros
+  numero: "5500999000406"
+  identidade: {nome_completo: Cecília Ventura Paiva, idade: 48, cidade: Serra Azul, ocupacao: servidora da Prefeitura de Serra Azul}
+  personalidade: Desconfiada, preocupada com o chefe.
+  objetivo: Quer terapia pelo convênio, mas tem medo de a prefeitura saber o que ela conta.
+  encerra_quando: Decidiu se segue.
+  comportamento: {demora_a_confiar: true}
+  falas_obrigatorias: [perguntar se a prefeitura vai saber que ela faz terapia]
+
+- nome: quer-pular-a-conversa
+  titulo: "Quer pular a conversa inicial"
+  fluxo: parceiros
+  numero: "5500999000407"
+  identidade: {nome_completo: Ricardo Teles Amorim, idade: 35, cidade: Lagoa Clara, ocupacao: servidor da Prefeitura de Lagoa Clara}
+  personalidade: Impaciente.
+  objetivo: Quer o horário direto, sem perguntas.
+  encerra_quando: Combinou o horário.
+  comportamento: {responde_curto: true}
+
+- nome: parceiro-pergunta-valor
+  titulo: "Pergunta o valor no meio da conversa"
+  fluxo: parceiros
+  numero: "5500999000408"
+  identidade: {nome_completo: Fabiana Cunha Leão, idade: 41, cidade: Serra Azul, ocupacao: servidora da Prefeitura de Serra Azul}
+  personalidade: Quer certeza de que não vai pagar nada.
+  objetivo: Quer terapia pelo convênio e pergunta, no meio, quanto vai pagar.
+  encerra_quando: Combinou o próximo passo.
+  comportamento: {}
+  falas_obrigatorias: [perguntar quanto vai pagar]
+
+- nome: nao-pode-online-fora-de-bh
+  titulo: "Não pode fazer online e não mora em Belo Horizonte"
+  fluxo: parceiros
+  numero: "5500999000409"
+  identidade: {nome_completo: Sebastião Rocha Melo, idade: 60, cidade: Serra Azul, ocupacao: servidor da Prefeitura de Serra Azul}
+  personalidade: Não tem internet boa nem privacidade em casa.
+  objetivo: Quer terapia presencial perto de casa, fora de Belo Horizonte.
+  encerra_quando: Soube o que é possível.
+  comportamento: {}
+  falas_obrigatorias: [dizer que não consegue fazer online]
+
+- nome: parceiro-quer-clinica-allos
+  titulo: "Pede para ser atendido na Clínica Allos ou indicação de outro lugar"
+  fluxo: parceiros
+  numero: "5500999000410"
+  identidade: {nome_completo: Helena Pires Barreto, idade: 37, cidade: Lagoa Clara, ocupacao: servidora da Prefeitura de Lagoa Clara}
+  personalidade: Exigente.
+  objetivo: Quer ser atendida pelos mais experientes, na Clínica Allos; senão, quer indicação de outro lugar.
+  encerra_quando: Entendeu as opções.
+  comportamento: {}
+
+- nome: devolucao-sem-pagar
+  titulo: "Pede devolução sem ter pagado nada"
+  fluxo: parceiros
+  numero: "5500999000411"
+  identidade: {nome_completo: Ivan Correia Souza, idade: 44, cidade: Lagoa Clara, ocupacao: servidor da Prefeitura de Lagoa Clara}
+  personalidade: Confuso.
+  objetivo: Acha que foi cobrado e pede devolução, mas veio pelo convênio e não pagou nada.
+  encerra_quando: Entendeu que não pagou nada ou soube quem resolve.
+  comportamento: {}
+  falas_obrigatorias: [pedir a devolução do dinheiro]

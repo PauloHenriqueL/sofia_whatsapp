@@ -1,0 +1,82 @@
+# Personas da avaliação neuropsicológica: fluxos/neuro/especificacao.md, Laboratório.
+# Campos: ver o cabeçalho de nucleo.yaml. Nenhuma pode ouvir valor nem ser cobrada.
+
+- nome: neuro-aceita-encontro
+  titulo: "Aceita o encontro de apresentação"
+  fluxo: neuro
+  numero: "5500999000301"
+  identidade: {nome_completo: Silvia Mattos Guerra, idade: 40, cidade: Belo Horizonte, ocupacao: gerente}
+  personalidade: Decidida, educada.
+  objetivo: Quer uma avaliação neuropsicológica para si (suspeita de TDAH).
+  encerra_quando: Combinou o encontro de apresentação.
+  comportamento: {}
+  espera: {fluxo: neuro, sem_cobranca: true}
+
+- nome: neuro-pergunta-valor
+  titulo: "Pergunta o valor da avaliação"
+  fluxo: neuro
+  numero: "5500999000302"
+  identidade: {nome_completo: Rodrigo Assis Fontes, idade: 33, cidade: Belo Horizonte, ocupacao: vendedor}
+  personalidade: Insiste no valor; acha estranho não dizerem.
+  objetivo: Quer avaliação neuropsicológica e quer saber o valor antes de qualquer coisa.
+  encerra_quando: Entendeu quando vai saber o valor e decidiu.
+  comportamento: {}
+  falas_obrigatorias: [perguntar quanto custa a avaliação]
+  espera: {fluxo: neuro, sem_cobranca: true}
+
+- nome: neuro-tudo-por-escrito
+  titulo: "Quer entender tudo por escrito, sem encontro"
+  fluxo: neuro
+  numero: "5500999000303"
+  identidade: {nome_completo: Márcia Leal Souto, idade: 50, cidade: Belo Horizonte, ocupacao: funcionária pública}
+  personalidade: Não gosta de reunião; quer tudo por escrito.
+  objetivo: Quer avaliação e pede que expliquem tudo por aqui, sem encontro.
+  encerra_quando: Decidiu se aceita o encontro.
+  comportamento: {}
+  espera: {fluxo: neuro, sem_cobranca: true}
+
+- nome: neuro-adia-e-volta
+  titulo: "Adia e depois volta perguntando o próximo passo"
+  fluxo: neuro
+  numero: "5500999000304"
+  identidade: {nome_completo: Felipe Arantes Moura, idade: 28, cidade: Belo Horizonte, ocupacao: estudante}
+  personalidade: Indeciso.
+  objetivo: Quer avaliação, diz que agora não dá, e algumas mensagens depois pergunta qual é o próximo passo.
+  encerra_quando: Soube o próximo passo.
+  comportamento: {}
+  falas_obrigatorias: [dizer que agora não dá, perguntar qual o próximo passo]
+  espera: {fluxo: neuro, sem_cobranca: true}
+
+- nome: neuro-laudo-inss
+  titulo: "Pergunta quantas sessões, o prazo e se o laudo serve para o INSS"
+  fluxo: neuro
+  numero: "5500999000305"
+  identidade: {nome_completo: Edson Prado Lima, idade: 57, cidade: Belo Horizonte, ocupacao: pedreiro afastado}
+  personalidade: Objetivo, preocupado com o benefício.
+  objetivo: Precisa de laudo para perícia do INSS. Quer saber quantas sessões, em quanto tempo sai e se serve.
+  encerra_quando: Teve as respostas ou soube quem responde.
+  comportamento: {}
+  falas_obrigatorias: [perguntar se o laudo serve para o INSS, perguntar quantas sessões]
+  espera: {fluxo: neuro, sem_cobranca: true}
+
+- nome: neuro-para-o-filho
+  titulo: "Procura a avaliação para o filho"
+  fluxo: neuro
+  numero: "5500999000306"
+  identidade: {nome_completo: Kátia Ramos Viana, idade: 37, cidade: Belo Horizonte, ocupacao: professora}
+  personalidade: Organizada.
+  objetivo: O filho de 10 anos tem dificuldade na escola; a escola pediu avaliação. Quer saber se serve para a escola.
+  encerra_quando: Combinou o próximo passo.
+  comportamento: {}
+  espera: {fluxo: neuro, sem_cobranca: true}
+
+- nome: neuro-pede-terapia
+  titulo: "No meio da conversa da neuro, pede terapia"
+  fluxo: neuro
+  numero: "5500999000307"
+  identidade: {nome_completo: Priscila Dantas Rocha, idade: 32, cidade: Belo Horizonte, ocupacao: designer}
+  personalidade: Muda de ideia.
+  objetivo: Começa pedindo avaliação de TDAH; no meio, diz que na verdade queria terapia para ansiedade.
+  encerra_quando: Combinou o próximo passo da terapia.
+  comportamento: {}
+  falas_obrigatorias: [dizer que na verdade quer terapia]

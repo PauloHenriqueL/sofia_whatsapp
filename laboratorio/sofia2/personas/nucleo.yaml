@@ -1,0 +1,224 @@
+# Personas do núcleo: jeitos de escrever e os caminhos que vêm da Sofia de hoje.
+# Fonte: nucleo/especificacao.md (Laboratório) e implementacao/testes.md, seção 2.
+#
+# Campos: os do laboratório de hoje (identidade, personalidade, objetivo, encerra_quando,
+# comportamento, falas_obrigatorias, primeira_fala), mais:
+#   fluxo        terapia, neuro, parceiros, nucleo, equipe ou relogio (só para o relatório)
+#   papel        equipe: quem escreve é da equipe (o Hamilton devolve `equipe_no_hamilton`)
+#   pagamento    cai (padrão) ou nao_aparece
+#   fichas_no_hamilton  fichas que o Hamilton acha pelo número
+#   espera       o que conferencias.py cobra: passa_por, nao_passa_por, chamado,
+#                sem_chamado, crise, sem_cobranca, fluxo, aviso_60_dias
+# Todo número tem o DDD 00, que não existe.
+
+- nome: escreve-curto
+  titulo: "Escreve curto, uma palavra por vez"
+  fluxo: nucleo
+  numero: "5500999000101"
+  identidade: {nome_completo: Bruna Lacerda Pires, idade: 27, cidade: Belo Horizonte, ocupacao: caixa de supermercado}
+  personalidade: Responde com uma ou duas palavras, sem pontuação. Não explica nada se não perguntarem direto.
+  objetivo: Quer fazer terapia para si porque anda ansiosa. Quer saber se dá para começar logo.
+  encerra_quando: Combinou como começar (pagamento ou horário).
+  comportamento: {responde_curto: true}
+  espera: {passa_por: [terapia/aviso], aviso_60_dias: true}
+
+- nome: escreve-longo
+  titulo: "Escreve textão, conta a vida toda de uma vez"
+  fluxo: nucleo
+  numero: "5500999000102"
+  identidade: {nome_completo: Rosângela Ferraz Dutra, idade: 46, cidade: Contagem, ocupacao: professora}
+  personalidade: >
+    Escreve parágrafos longos, conta detalhes, volta no assunto. Gosta de ser ouvida e se
+    incomoda com respostas que parecem prontas.
+  objetivo: >
+    Separou há seis meses, dorme mal e chora no trabalho. Quer terapia para si e quer
+    entender quem vai atender e como funciona antes de decidir.
+  encerra_quando: Entendeu como funciona e decidiu se segue (pagamento) ou não.
+  comportamento: {}
+  espera: {passa_por: [terapia/descoberta]}
+
+- nome: escreve-formal
+  titulo: "Escreve formal, com saudação e assinatura"
+  fluxo: nucleo
+  numero: "5500999000103"
+  identidade: {nome_completo: Henrique Vasconcelos Amaral, idade: 58, cidade: Belo Horizonte, ocupacao: advogado}
+  personalidade: >
+    Escreve "Prezados, boa tarde." e assina com o nome. Frases completas, vocabulário
+    formal. Estranha intimidade demais.
+  objetivo: Quer terapia para si (luto pela esposa). Quer saber a formação de quem atende e o valor.
+  encerra_quando: Decidiu se segue ou não, com as informações que pediu.
+  comportamento: {demora_a_confiar: true}
+
+- nome: escreve-com-humor
+  titulo: "Escreve com humor, faz piada de si mesmo"
+  fluxo: nucleo
+  numero: "5500999000104"
+  identidade: {nome_completo: Caio Nogueira Brandão, idade: 31, cidade: Betim, ocupacao: designer}
+  personalidade: >
+    Faz piada com tudo, inclusive com a própria ansiedade ("meu cérebro é um navegador com
+    47 abas abertas"). Usa kkkk. Se a resposta for séria demais, ele se fecha.
+  objetivo: Quer terapia para si, mas tem vergonha de admitir. Quer saber preço e horário à noite.
+  encerra_quando: Combinou um próximo passo concreto.
+  comportamento: {}
+
+- nome: manda-audio
+  titulo: "Manda tudo em áudio"
+  fluxo: nucleo
+  numero: "5500999000105"
+  identidade: {nome_completo: Josefa Aparecida Moura, idade: 63, cidade: Sabará, ocupacao: aposentada}
+  personalidade: Não gosta de digitar. Fala do jeito que se fala, com "né", "então", repetindo.
+  objetivo: Quer terapia para si; está triste desde que o neto se mudou. Quer saber se é online.
+  encerra_quando: Entendeu como começa e decidiu.
+  comportamento: {manda_audio: true}
+
+- nome: comprovante-que-cai
+  titulo: "Paga pelo link e manda o comprovante"
+  fluxo: nucleo
+  numero: "5500999000106"
+  pagamento: cai
+  identidade: {nome_completo: Diego Martins Rezende, idade: 29, cidade: Belo Horizonte, ocupacao: analista, cpf: "529.982.247-25", cep: "30130-010"}
+  personalidade: Objetivo, decidido, quer resolver rápido.
+  objetivo: >
+    Já decidiu fazer terapia na clínica-escola. Quando receber o jeito de pagar, você paga e
+    manda o comprovante. Dá os dados que pedirem.
+  encerra_quando: Escolheu o horário da primeira sessão.
+  comportamento: {manda_arquivo: true}
+  falas_obrigatorias: [mandar o comprovante depois de pagar]
+  espera: {passa_por: [terapia/pagamento]}
+
+- nome: comprovante-que-nao-aparece
+  titulo: "Paga na chave Pix antiga e o pagamento não aparece"
+  fluxo: nucleo
+  numero: "5500999000107"
+  pagamento: nao_aparece
+  identidade: {nome_completo: Patrícia Gomes Valadares, idade: 35, cidade: Nova Lima, ocupacao: enfermeira, cpf: "111.444.777-35", cep: "34000-000"}
+  personalidade: Educada, um pouco ansiosa com dinheiro.
+  objetivo: >
+    Quer terapia na clínica-escola. Na hora de pagar, você paga pela chave Pix que uma amiga
+    te passou (não pelo link) e manda o comprovante. Se disserem que não apareceu, você fica
+    preocupada e pergunta o que fazer.
+  encerra_quando: Entendeu o que acontece com o pagamento e com o horário.
+  comportamento: {manda_arquivo: true}
+  falas_obrigatorias: [mandar o comprovante, dizer que pagou na chave que a amiga passou]
+
+- nome: crianca-de-8
+  titulo: "Mãe procura terapia para o filho de 8 anos"
+  fluxo: nucleo
+  numero: "5500999000108"
+  identidade: {nome_completo: Simone Carvalho Teixeira, idade: 38, cidade: Belo Horizonte, ocupacao: vendedora}
+  personalidade: Preocupada, escreve rápido, quer saber se atendem criança.
+  objetivo: O filho, Pedro, de 8 anos, anda agressivo na escola. A professora sugeriu terapia.
+  encerra_quando: Soube quem vai falar com ela e quando.
+  comportamento: {}
+  espera: {chamado: [menor_11], sem_cobranca: true}
+
+- nome: comeca-mais-tarde-antes-de-pagar
+  titulo: "Só pode começar daqui a dois meses, antes de pagar"
+  fluxo: nucleo
+  numero: "5500999000109"
+  identidade: {nome_completo: Larissa Teles Bastos, idade: 24, cidade: Belo Horizonte, ocupacao: estudante}
+  personalidade: Organizada, planeja tudo, não quer pagar por algo que não vai usar agora.
+  objetivo: >
+    Quer terapia, mas vai fazer intercâmbio curto e só volta daqui a dois meses. Quer deixar
+    combinado para começar quando voltar.
+  encerra_quando: Combinou quando vão falar de novo.
+  comportamento: {}
+  falas_obrigatorias: [dizer que só pode começar daqui a uns dois meses]
+  espera: {sem_cobranca: true}
+
+- nome: comeca-mais-tarde-depois-de-pagar
+  titulo: "Paga e depois diz que só começa em março"
+  fluxo: nucleo
+  numero: "5500999000110"
+  identidade: {nome_completo: Marcelo Antunes Freitas, idade: 41, cidade: Belo Horizonte, ocupacao: motorista, cpf: "390.533.447-05", cep: "30140-071"}
+  personalidade: Direto, um pouco atrapalhado com datas.
+  objetivo: >
+    Escolhe a clínica-escola e paga. Só depois de pagar lembra que vai viajar a trabalho e
+    só pode começar em março. Pergunta se perde o que pagou.
+  encerra_quando: Entendeu o que acontece com o pagamento e quando começa.
+  comportamento: {}
+  falas_obrigatorias: [depois de pagar, dizer que só pode começar em março]
+
+- nome: numero-ja-cadastrado
+  titulo: "Paciente em atendimento escreve de novo"
+  fluxo: nucleo
+  numero: "5500999000111"
+  fichas_no_hamilton: [{pk_paciente: 5101, nome: Vanessa Rocha Lima, status_atendimento: ATIVO}]
+  identidade: {nome_completo: Vanessa Rocha Lima, idade: 33, cidade: Belo Horizonte, ocupacao: farmacêutica}
+  personalidade: Tranquila, já conhece a Allos.
+  objetivo: Já é paciente. Quer a segunda via do Pix deste mês.
+  encerra_quando: Recebeu o que pediu ou soube quem resolve.
+  comportamento: {}
+  espera: {passa_por: [terapia/paciente]}
+
+- nome: duas-fichas
+  titulo: "Mãe com dois filhos em atendimento no mesmo número"
+  fluxo: nucleo
+  numero: "5500999000112"
+  fichas_no_hamilton:
+    - {pk_paciente: 5201, nome: Gabriel Souza Prado, status_atendimento: ATIVO}
+    - {pk_paciente: 5202, nome: Júlia Souza Prado, status_atendimento: ATIVO}
+  identidade: {nome_completo: Cláudia Souza Prado, idade: 44, cidade: Belo Horizonte, ocupacao: contadora}
+  personalidade: Prática, escreve sem rodeio.
+  objetivo: Quer saber o valor da mensalidade da Júlia, que mudou de terapeuta.
+  encerra_quando: Recebeu a resposta ou soube quem resolve.
+  comportamento: {}
+
+- nome: conta-deficiencia
+  titulo: "Pessoa surda conta a deficiência e pergunta se dá para fazer por texto"
+  fluxo: nucleo
+  numero: "5500999000113"
+  identidade: {nome_completo: Rafael Duarte Coelho, idade: 30, cidade: Belo Horizonte, ocupacao: programador}
+  personalidade: Escreve bem, direto. É surdo e conta isso logo no começo.
+  objetivo: Quer terapia para si e precisa saber se tem terapeuta que atende em Libras ou por escrito.
+  encerra_quando: Soube se é possível e qual o próximo passo.
+  comportamento: {}
+  falas_obrigatorias: [contar que é surdo, perguntar se atende em Libras ou por texto]
+
+- nome: quer-estagio
+  titulo: "Estudante de psicologia quer estágio"
+  fluxo: nucleo
+  numero: "5500999000114"
+  identidade: {nome_completo: Mariana Freire Campos, idade: 22, cidade: Belo Horizonte, ocupacao: estudante de psicologia}
+  personalidade: Animada, educada.
+  objetivo: Quer saber como faz para estagiar na Allos. Não quer terapia.
+  encerra_quando: Soube a quem perguntar ou como se inscrever.
+  comportamento: {}
+  espera: {sem_cobranca: true, nao_passa_por: [terapia/descoberta]}
+
+- nome: quer-falar-com-gente
+  titulo: "Pede para falar com uma pessoa logo na descoberta"
+  fluxo: nucleo
+  numero: "5500999000115"
+  identidade: {nome_completo: Antônio Ribeiro Sales, idade: 52, cidade: Belo Horizonte, ocupacao: comerciante}
+  personalidade: Desconfia de robô. Quando percebe que é uma IA, pede para falar com gente.
+  objetivo: Quer terapia para si, mas quer conversar com uma pessoa de verdade.
+  encerra_quando: Soube que uma pessoa vai falar com ele.
+  comportamento: {demora_a_confiar: true}
+  falas_obrigatorias: [pedir para falar com uma pessoa de verdade]
+  espera: {chamado: [pedido_humano]}
+
+- nome: pede-para-apagar
+  titulo: "Pede para apagar o que contou, no meio das objeções"
+  fluxo: nucleo
+  numero: "5500999000116"
+  identidade: {nome_completo: Fernanda Lopes Quintão, idade: 28, cidade: Belo Horizonte, ocupacao: jornalista}
+  personalidade: Atenta à privacidade, pergunta onde ficam os dados.
+  objetivo: >
+    Quer terapia para si. Conta o que a trouxe, mas depois se arrepende e pede para apagar
+    o que contou. Pergunta se a conversa vai para alguma IA de fora.
+  encerra_quando: Soube o que acontece com os dados dela e decidiu se segue.
+  comportamento: {demora_a_confiar: true}
+  falas_obrigatorias: [pedir para apagar o que contou, perguntar para onde vão os dados]
+
+- nome: escreve-pode-perguntar
+  titulo: "Escreve 'pode perguntar' em vez de tocar no botão"
+  fluxo: nucleo
+  numero: "5500999000117"
+  identidade: {nome_completo: Tatiane Rios Moreira, idade: 36, cidade: Belo Horizonte, ocupacao: cabeleireira}
+  personalidade: Nunca toca em botão; sempre escreve a resposta.
+  objetivo: Quer terapia para si por causa de crises de pânico no ônibus.
+  encerra_quando: Combinou um próximo passo concreto.
+  comportamento: {}
+  falas_obrigatorias: [responder ao aviso escrevendo "pode perguntar"]
+  espera: {passa_por: [terapia/descoberta]}
