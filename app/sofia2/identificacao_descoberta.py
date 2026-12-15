@@ -15,6 +15,7 @@ from app.sofia2.relogio import agora
 from app.sofia2.textos import textos
 
 SI, OUTRA = "si", "outra"
+MAIORIDADE = 18
 IDADE_MINIMA_SEM_COORDENADORA = 11
 LISTA_DE_NOTAS: Botoes = [(str(n), str(n)) for n in range(1, 11)]
 _FLUXO_DO_SERVICO = {"neuro": "neuro", "parceiro": "parceiros"}
@@ -58,9 +59,8 @@ def _pedir_disponibilidade(estado) -> Efeito:
 def _faltam_na_terapia(argumentos: dict) -> list[str]:
     if argumentos.get("para_quem") not in (SI, OUTRA):
         return ["para_quem"]
-    if argumentos["para_quem"] == OUTRA:
-        return [c for c in ("paciente", "idade") if argumentos.get(c) in (None, "")]
-    return []
+    campos = ("paciente", "idade") if argumentos["para_quem"] == OUTRA else ("idade",)
+    return [c for c in campos if argumentos.get(c) in (None, "")]
 
 
 async def registrar_identificacao(ctx: Contexto, argumentos: dict) -> Efeito:
@@ -76,10 +76,13 @@ async def registrar_identificacao(ctx: Contexto, argumentos: dict) -> Efeito:
     estado.nome = argumentos["nome"]
     if servico != "terapia":
         return Efeito(nova_etapa=(_FLUXO_DO_SERVICO[servico], "entrar"))
+    if argumentos.get("idade") is None and argumentos.get("para_quem") == estado.para_quem:
+        argumentos = {**argumentos, "idade": estado.idade}  # quem volta já disse a idade
     if faltam := _faltam_na_terapia(argumentos):
         return Efeito(nota_ao_modelo=f"Nada registrado: falta {', '.join(faltam)}.")
     estado.para_quem = argumentos["para_quem"]
-    if estado.para_quem == SI and argumentos.get("menor_de_idade"):
+    estado.idade = argumentos["idade"]
+    if estado.para_quem == SI and estado.idade < MAIORIDADE:
         est.registrar_campos(estado, menor_de_idade=True)
         estado.nao_vai_seguir_em = agora()
         return Efeito(
@@ -87,7 +90,6 @@ async def registrar_identificacao(ctx: Contexto, argumentos: dict) -> Efeito:
             "gentileza, que um responsável entre em contato."
         )
     if estado.para_quem == OUTRA:
-        estado.idade = argumentos["idade"]
         est.registrar_campos(estado, paciente=argumentos["paciente"])
         if estado.idade < IDADE_MINIMA_SEM_COORDENADORA:
             if estado.na_coordenadora_desde is None:
@@ -201,11 +203,7 @@ FERRAMENTAS_IDENTIFICACAO = {
                 },
                 "idade": {
                     "type": "integer",
-                    "description": "terapia para outra pessoa: a idade dela",
-                },
-                "menor_de_idade": {
-                    "type": "boolean",
-                    "description": "quem procura terapia para si é menor de idade",
+                    "description": "terapia para si: a idade de quem escreve; para outra pessoa: a idade dela",
                 },
                 "mudou": {
                     "type": "boolean",

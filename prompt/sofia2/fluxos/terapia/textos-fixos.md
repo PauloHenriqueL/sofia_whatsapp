@@ -393,7 +393,17 @@ Bolha 2. Se o Pix Automático não estiver liberado na conta da Allos, o botão 
 
 ### `pagamento.dados_pagador`
 
-**Quando:** depois do toque na forma de pagar (decisão de 15/12). Só nome e CPF: o Asaas cria o cliente com eles, e a nota fiscal sai no nome e no CPF de quem paga, sem endereço. Telefone, e-mail, endereço e dados do cartão não são pedidos; a etapa dos dados não pede de novo.
+**Quando:** depois do toque na forma de pagar (decisão de 15/12). Só nome completo e CPF: o Asaas cria o cliente com eles, e a nota fiscal sai no nome e no CPF de quem paga, sem endereço. Telefone, e-mail, endereço e dados do cartão não são pedidos; a etapa dos dados não pede de novo. O nome que a pessoa já deu não é pedido de novo: o sistema escolhe a bolha pelo que já tem. Se quem paga é outra pessoa, a Sofia pede o nome completo e o CPF dela.
+
+Bolha 1, quando já tem o nome completo de quem escreve:
+
+> Pra eu gerar o seu pagamento, me passa o seu CPF?
+
+Bolha 2, quando tem só o primeiro nome (a nota fiscal precisa do nome completo):
+
+> Pra eu gerar o seu pagamento, me passa o seu sobrenome e o CPF?
+
+Bolha 3, quando não tem o nome:
 
 > Pra eu gerar o seu pagamento, me passa o nome completo e o CPF de quem vai pagar?
 
@@ -451,7 +461,7 @@ Bolha 1, aprovada:
 
 Bolha 2, o pedido: tudo o que falta numa pergunta só, na ordem da lista da equipe, que ainda vai ser fechada; o que a conversa já tem não é pedido de novo, e, se não falta nada, a bolha 2 não sai e o resumo vem em seguida. Nome e CPF de quem paga vêm do checkout do Asaas; quando outra pessoa pagou, o nome do checkout é o dela, e o nome completo de quem faz a terapia entra no pedido. Outra pessoa pagou quando o primeiro nome do checkout não é o de quem faz a terapia; sem checkout (pagamento em conferência), o nome completo também entra no pedido. Com o que se sabe hoje:
 
-Para quem procura para si:
+Para quem procura para si (a idade vem da identificação; esta só sai se faltar):
 
 > Quantos anos você tem?
 

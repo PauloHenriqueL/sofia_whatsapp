@@ -31,7 +31,12 @@ from app.sofia2 import cobranca_hamilton, faixas
 from app.sofia2 import estado as est
 from app.sofia2.efeito import Botoes, Contexto, Efeito, Ferramenta, Imagem, schema
 from app.sofia2.escolha import CLINICA_ALLOS, CLINICA_ESCOLA
-from app.sofia2.identificacao_descoberta import OUTRA, SI, _pedir_disponibilidade
+from app.sofia2.identificacao_descoberta import (
+    MAIORIDADE,
+    OUTRA,
+    SI,
+    _pedir_disponibilidade,
+)
 from app.sofia2.relogio import agora
 from app.sofia2.textos import MAX_CARACTERES_BOTAO, textos
 
@@ -44,7 +49,6 @@ CLINICAS = {"Clínica Allos": CLINICA_ALLOS, "Clínica-escola": CLINICA_ESCOLA}
 TUDO_CERTO, CORRIGIR = "Tudo certo", "Corrigir"
 CHAMAR_PACIENTE, FALAR_COMIGO = "Chamar o paciente", "Falar comigo"
 PACIENTE, QUEM_MARCOU = "paciente", "quem_marcou"
-MAIORIDADE = 18
 ADIAR_ALEM_DE = timedelta(days=14)
 RECONFERENCIA = timedelta(minutes=15)
 SESSAO_DA_FAIXA = {200: "50", 150: "37,50"}  # mensalidade ÷ 4 sessões
@@ -148,7 +152,14 @@ async def _botao_pagamento(ctx: Contexto, argumentos: dict) -> Efeito:
     if _reserva_vencida(estado, faixa):
         return await _conferir_vaga_de_novo(ctx, faixa)
     est.registrar_campos(estado, forma_pagamento=FORMAS[botao], _botoes_pendentes=None)
-    return Efeito(falas=[(textos()["pagamento.dados_pagador"].bolhas[0], None)])
+    return Efeito(falas=[(_pedido_do_pagador(estado), None)])
+
+
+def _pedido_do_pagador(estado) -> str:
+    """Só o que falta: o CPF, o sobrenome e o CPF, ou o nome completo e o CPF."""
+    partes = len((estado.nome or "").split())
+    bolhas = textos()["pagamento.dados_pagador"].bolhas
+    return bolhas[0] if partes >= 2 else bolhas[1] if partes == 1 else bolhas[2]
 
 
 def _falas_do_link(forma: str, entrega: dict) -> list[tuple[str, None]]:
@@ -172,7 +183,12 @@ async def registrar_pagador(ctx: Contexto, argumentos: dict) -> Efeito:
     faixa = _faixa(estado)
     if _reserva_vencida(estado, faixa):
         return await _conferir_vaga_de_novo(ctx, faixa)
-    nome = argumentos["nome"].strip()
+    nome = (argumentos.get("nome") or estado.nome or "").strip()
+    if len(nome.split()) < 2:
+        return Efeito(
+            nota_ao_modelo="Nada registrado: a nota fiscal precisa do nome completo de quem "
+            "paga. Peça só o que falta (o sobrenome) e registre com registrar_pagador."
+        )
     pagador = {
         "nome": nome,
         "cpf": re.sub(r"\D", "", argumentos["cpf"]),
@@ -455,12 +471,19 @@ FERRAMENTAS_PAGAMENTO = {
     "registrar_pagador": Ferramenta(
         schema(
             "registrar_pagador",
-            "Nome completo e CPF de quem vai pagar; cria a cobrança e manda o link.",
+            "CPF e, quando a Sofia ainda não tem, o nome completo de quem vai pagar; cria a "
+            "cobrança e manda o link.",
             {
-                "nome": {"type": "string"},
+                "nome": {
+                    "type": "string",
+                    "description": "nome completo de quem paga. Omita se quem paga é quem "
+                    "escreve e o nome completo dela já é conhecido; se ela deu só o sobrenome, "
+                    "junte ao nome que ela já tinha dado. Se quem paga é outra pessoa, peça o "
+                    "nome completo e o CPF dela.",
+                },
                 "cpf": {"type": "string", "description": "11 dígitos"},
             },
-            ("nome", "cpf"),
+            ("cpf",),
         ),
         registrar_pagador,
     ),
