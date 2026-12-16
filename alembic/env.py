@@ -30,11 +30,6 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 
-def _fora_das_tabelas_sofia2(objeto, nome, tipo, refletido, comparado) -> bool:
-    """As tabelas sofia2_* ficaram no banco quando a Sofia-2 foi para o sofia_v2: o
-    autogenerate não pode propor apagá-las (apagar é decisão do dono, com backup)."""
-    return not (tipo == "table" and nome.startswith("sofia2_"))
-
 # other values from the config, defined by the needs of env.py,
 # can be acquired:
 # my_important_option = config.get_main_option("my_important_option")
@@ -57,7 +52,6 @@ def run_migrations_offline() -> None:
     context.configure(
         url=url,
         target_metadata=target_metadata,
-        include_object=_fora_das_tabelas_sofia2,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )
@@ -71,7 +65,6 @@ def do_run_migrations(connection: Connection) -> None:
     context.configure(
         connection=connection,
         target_metadata=target_metadata,
-        include_object=_fora_das_tabelas_sofia2,
         render_as_batch=connection.dialect.name == "sqlite",
     )
 
