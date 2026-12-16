@@ -25,7 +25,6 @@ from app.services import (
     encaminhamento,
     escalation,
     ferias,
-    hamilton_client,
     inicio_contato,
     lembretes_terapeutas,
     llm_client,
@@ -43,10 +42,6 @@ from app.services import (
     transcricao,
     whatsapp_client,
 )
-from app.sofia2 import estado as estado_sofia2
-from app.sofia2 import modo_equipe, turno
-from app.sofia2 import relogio as relogio_sofia2
-from app.sofia2.efeito import Contexto, Imagem
 from app.utils import mascarar_telefone
 
 logger = logging.getLogger(__name__)
@@ -817,13 +812,6 @@ async def ingerir_mensagem(mensagem: dict[str, Any]) -> None:
                 texto = await _persistir_recebida(session, conversa, tipo, wamid, mensagem)
                 tipo_efetivo = tipo
 
-            sofia2 = contato.na_lista(numero, "numeros_sofia2")
-            if sofia2:
-                # A última mensagem da pessoa: a busca de lembretes (`agendador.vencidos`)
-                # e a ordem do funil no painel.
-                estado = await estado_sofia2.obter_ou_criar(session, conversa.id)
-                estado.ultima_mensagem_em = relogio_sofia2.agora()
-
             # Presença humana (UX): marca lida e, se o bot responde, "digitando…".
             if config_negocio.valor("simular_digitacao"):
                 await whatsapp_client.marcar_como_lida(
@@ -855,12 +843,6 @@ async def ingerir_mensagem(mensagem: dict[str, Any]) -> None:
                 )
                 await session.commit()
                 await _enviar_em_bolhas(session, conversa, numero, resposta)
-                return
-
-            # Botão de pendência da equipe (`pend:<id>:<botão>`) da Sofia-2: de
-            # template (`button.payload`) ou dentro da janela (id do botão).
-            codigo = toque[0] if toque else (mensagem.get("button") or {}).get("payload")
-            if await _toque_da_equipe_sofia2(session, conversa, numero, codigo):
                 return
 
             # Conversa marcada como de terapeuta (ver services/contato.py): a
@@ -914,12 +896,6 @@ async def ingerir_mensagem(mensagem: dict[str, Any]) -> None:
                 await escalation.alertar_thaina(session, conversa, "audio_recebido")
                 await session.commit()
                 await _enviar_em_bolhas(session, conversa, numero, AUDIO_RECEBIDO)
-                return
-
-            if tipo_efetivo in midia.TIPOS_SUPORTADOS and sofia2:
-                # Sofia-2: com cobrança aberta o arquivo vai para a conferência no Asaas;
-                # sem ela, para a coordenadora (`turno.receber_anexo`).
-                await _anexo_sofia2(session, conversa, numero)
                 return
 
             if tipo_efetivo in midia.TIPOS_SUPORTADOS:
@@ -1126,9 +1102,8 @@ async def _turno_agendado(numero: str) -> None:
             # Conversa de terapeuta: o turno é o do pedido de férias (ver
             # services/ferias.py). Também cobre a conversa marcada como de
             # terapeuta enquanto o turno esperava a janela. Em modo humano alguém
-            # da equipe está falando com ele: a Sofia fica quieta. Nos números da
-            # Sofia-2 quem responde é o modo equipe dela (que trata as férias também).
-            if conversa.eh_terapeuta and not contato.na_lista(numero, "numeros_sofia2"):
+            # da equipe está falando com ele: a Sofia fica quieta.
+            if conversa.eh_terapeuta:
                 if conversa.modo != "humano":
                     await ferias.responder(session, conversa, numero)
                 return
@@ -1187,14 +1162,6 @@ async def _responder_turno(session, conversa, numero: str, crise: bool = False) 
             await _avisar_escalada_uma_vez(session, conversa, numero)
             return
 
-    if contato.na_lista(numero, "numeros_sofia2"):
-        await _responder_sofia2(session, conversa, numero, crise)
-    else:
-        await _responder_sofia_atual(session, conversa, numero)
-
-
-async def _responder_sofia_atual(session, conversa, numero: str) -> None:
-    """Turno da Sofia de hoje: uma chamada ao LLM e o envio em bolhas."""
     resposta = await processar_turno_bot(session, conversa)
     await session.commit()
     if resposta is not None:  # None: ex. round-trip pós-tool sem fala final
@@ -1210,67 +1177,6 @@ async def _responder_sofia_atual(session, conversa, numero: str) -> None:
     if getattr(conversa, "_cadastro_novo_neste_turno", False):
         conversa._cadastro_novo_neste_turno = False
         await pesquisa.iniciar_entrada(session, conversa)
-
-
-async def _responder_sofia2(session, conversa, numero: str, crise: bool = False) -> None:
-    """Turno da Sofia nova, só para os celulares de teste (`numeros_sofia2`)."""
-    ctx = Contexto(
-        session=session,
-        conversa=conversa,
-        estado=await estado_sofia2.obter_ou_criar(session, conversa.id),
-        hamilton=hamilton_client.get_hamilton_client(),
-    )
-    falas = await turno.responder(ctx, llm_client.get_llm_client(), crise)
-    await session.commit()
-    await enviar_falas_sofia2(session, conversa, numero, falas)
-
-
-async def _anexo_sofia2(session, conversa, numero: str) -> None:
-    ctx = Contexto(
-        session=session,
-        conversa=conversa,
-        estado=await estado_sofia2.obter_ou_criar(session, conversa.id),
-        hamilton=hamilton_client.get_hamilton_client(),
-    )
-    falas = await turno.receber_anexo(ctx, llm_client.get_llm_client())
-    await session.commit()
-    await enviar_falas_sofia2(session, conversa, numero, falas)
-
-
-async def enviar_falas_sofia2(session, conversa, numero: str, falas) -> None:
-    """Falas da Sofia-2: texto (com botões) em bolhas, ou foto (`Imagem`)."""
-    for texto, botoes in falas:
-        if isinstance(texto, Imagem):
-            await whatsapp_client.enviar_midia(numero, texto.media_id, "image")
-        else:
-            await _enviar_em_bolhas(session, conversa, numero, texto, botoes=botoes)
-
-
-async def _toque_da_equipe_sofia2(session, conversa, numero: str, codigo) -> bool:
-    """Toque num botão de pendência numa conversa da Sofia-2 no modo equipe: o efeito de
-    `modo_equipe.tocar` e as falas dele. False se não é o caso (segue o caminho de sempre)."""
-    if not (
-        isinstance(codigo, str)
-        and codigo.startswith(f"{modo_equipe.PREFIXO_PAYLOAD}:")
-        and contato.na_lista(numero, "numeros_sofia2")
-    ):
-        return False
-    estado = await estado_sofia2.obter_ou_criar(session, conversa.id)
-    if estado.modo != "equipe":
-        return False
-    ctx = Contexto(
-        session=session,
-        conversa=conversa,
-        estado=estado,
-        hamilton=hamilton_client.get_hamilton_client(),
-    )
-    efeito = await modo_equipe.tocar(ctx, codigo)
-    if efeito is None:
-        return False
-    falas = await turno.aplicar_efeito(ctx, efeito, "tocar", llm_client.get_llm_client())
-    await session.commit()
-    await enviar_falas_sofia2(session, conversa, numero, falas)
-    return True
 
 
 async def _enviar_bolha(numero: str, bolha: str, botoes) -> dict:

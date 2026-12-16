@@ -51,24 +51,19 @@ def _formas_do_celular(texto: str) -> set[str]:
     return {digitos}
 
 
-def na_lista(numero: str, chave: str) -> bool:
-    """O número está na lista de celulares do ajuste `chave` do painel?"""
-    lista = str(config_negocio.valor(chave) or "")
-    if not lista.strip():
-        return False
-    da_lista: set[str] = set()
-    for item in re.split(r"[,;\n]+", lista):
-        da_lista |= _formas_do_celular(item)
-    return bool(_formas_do_celular(numero) & da_lista)
-
-
 def em_modo_teste(numero: str) -> bool:
     """O número está na lista de teste do painel (`numeros_modo_teste`)?
 
     Só esses terapeutas são atendidos como paciente. Antes era um interruptor
     para todos, e terapeuta de verdade que respondia a lembrete virava lead.
     """
-    return na_lista(numero, "numeros_modo_teste")
+    lista = str(config_negocio.valor("numeros_modo_teste") or "")
+    if not lista.strip():
+        return False
+    de_teste: set[str] = set()
+    for item in re.split(r"[,;\n]+", lista):
+        de_teste |= _formas_do_celular(item)
+    return bool(_formas_do_celular(numero) & de_teste)
 
 HAMILTON = "hamilton"
 MANUAL = "manual"

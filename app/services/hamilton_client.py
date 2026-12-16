@@ -586,21 +586,6 @@ class HamiltonClient:
             raise HamiltonError(f"Encaminhamento {rota} falhou ({resp.status_code}): {resp.text[:200]}")
         return resp.status_code, self._corpo(resp)
 
-    async def _ler_sofia2(self, rota: str, params: dict | None = None) -> list[dict]:
-        resp = await self._request("GET", f"/api/v1/sofia2/{rota}", params=params)
-        if resp.status_code != 200:
-            raise HamiltonError(f"Leitura sofia2/{rota} falhou ({resp.status_code})")
-        return resp.json()
-
-    async def horarios_livres(self, modalidade: str | None = None, clinica: str | None = None) -> list[dict]:
-        """`[{terapeuta_id, primeiro_nome, horarios: [{dia_semana, hora_inicio}]}]` (Sofia-2, etapa 11)."""
-        filtros = {"modalidade": modalidade, "clinica": clinica}
-        return await self._ler_sofia2("horarios-livres/", {k: v for k, v in filtros.items() if v})
-
-    async def perfis_terapeutas(self) -> list[dict]:
-        """Perfil de cada terapeuta com as tags (Sofia-2: faixas e ordem da escolha)."""
-        return await self._ler_sofia2("terapeutas/perfis/")
-
     async def listar_abordagens(self) -> list[dict]:
         """`[{pk_abordagem, abordagem}]` — o vocabulário da extração de critérios."""
         resp = await self._request("GET", "/api/v1/abordagens/")

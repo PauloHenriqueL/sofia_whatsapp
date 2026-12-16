@@ -32,9 +32,6 @@ from app.services import (
     usuarios,
     whatsapp_client,
 )
-from app.sofia2 import edicao
-from app.sofia2 import textos as textos_sofia2
-from app.sofia2.modelos import PromptVersao
 
 logger = logging.getLogger(__name__)
 
@@ -623,80 +620,6 @@ async def salvar_config(request: Request, db: AsyncSession = Depends(get_db)):
     return RedirectResponse("/painel/config?salvo=1", status_code=303)
 
 
-_GRUPOS_SOFIA2 = {
-    "nucleo": "Núcleo",
-    "terapia": "Terapia",
-    "neuro": "Neuro",
-    "parceiros": "Parceiros",
-}
-
-
-async def _pagina_prompts_sofia2(
-    request: Request,
-    db: AsyncSession,
-    salvo: str = "",
-    erro: str = "",
-    editando: dict | None = None,
-):
-    grupos: dict[str, list] = {g: [] for g in _GRUPOS_SOFIA2}
-    for item in await edicao.itens(db):
-        grupos.setdefault(item.fonte.grupo, []).append(item)
-    return templates.TemplateResponse(
-        "painel_prompts_sofia2.html",
-        {
-            "request": request,
-            "grupos": grupos,
-            "rotulos": _GRUPOS_SOFIA2,
-            "salvo": salvo,
-            "erro": erro,
-            "editando": editando or {},
-            "ancora": _ancora,
-            "aba_ativa": "prompts_sofia2",
-        },
-        status_code=400 if erro else 200,
-    )
-
-
-@router.get("/prompts-sofia2")
-async def pagina_prompts_sofia2(
-    request: Request, salvo: str = "", db: AsyncSession = Depends(get_db)
-):
-    return await _pagina_prompts_sofia2(request, db, salvo=salvo)
-
-
-@router.post("/prompts-sofia2")
-async def salvar_prompt_sofia2(
-    request: Request,
-    chave: str = Form(...),
-    acao: str = Form(...),
-    conteudo: str = Form(""),
-    versao_id: int = Form(0),
-    db: AsyncSession = Depends(get_db),
-):
-    if chave not in textos_sofia2.fontes():
-        raise HTTPException(status_code=404, detail="Texto não encontrado")
-    if acao == "versao":
-        versao = await db.get(PromptVersao, versao_id)
-        if versao is None or versao.chave != chave:
-            raise HTTPException(status_code=404, detail="Versão não encontrada")
-        conteudo = versao.conteudo
-    elif acao == "arquivo":
-        conteudo = None
-    try:
-        await edicao.salvar(db, chave, conteudo, request.session.get("usuario") or "")
-    except textos_sofia2.TextoInvalido as e:
-        return await _pagina_prompts_sofia2(
-            request, db, erro=str(e), editando={"chave": chave, "conteudo": conteudo}
-        )
-    return RedirectResponse(
-        f"/painel/prompts-sofia2?salvo={quote(chave)}#{_ancora(chave)}", status_code=303
-    )
-
-
-def _ancora(chave: str) -> str:
-    return "p-" + chave.replace("/", "-").replace(".", "-")
-
-
 @router.get("/metricas")
 async def pagina_metricas(request: Request, db: AsyncSession = Depends(get_db)):
     m = await metricas.calcular_metricas(db)
@@ -876,12 +799,10 @@ async def pagina_conversa(
     from app.services import cobranca as cobranca_service
     from app.services import pagamentos as pagamentos_service
     from app.services import stripe_client
-    from app.routers import painel_sofia2
 
     conversa = await painel.obter_conversa(db, conversa_id)
     if conversa is None:
         raise HTTPException(status_code=404, detail="Conversa não encontrada")
-    await painel_sofia2.registrar_acesso(db, conversa_id, request.session["usuario"])
     mensagens = await painel.carregar_mensagens(db, conversa_id)
     janela_ate = await inicio_contato.janela_ate(db, conversa)
     contato_msg = contato
@@ -899,7 +820,6 @@ async def pagina_conversa(
         {
             "request": request,
             "conversa": conversa,
-            "sofia2": await painel_sofia2.estado_na_tela(db, conversa_id),
             "mensagens": mensagens,
             "escaladas": await painel.listar_escaladas(db, conversa_id),
             "de_terapeuta": conversa.eh_terapeuta,
@@ -1156,13 +1076,7 @@ async def criar_novo_contato(
 async def fragment_mensagens(
     request: Request, conversa_id: int, db: AsyncSession = Depends(get_db)
 ):
-    from app.routers import painel_sofia2
-
     conversa = await painel.obter_conversa(db, conversa_id)
-    if conversa:
-        await painel_sofia2.registrar_acesso(
-            db, conversa_id, request.session["usuario"], sem_repetir=timedelta(minutes=30)
-        )
     mensagens = await painel.carregar_mensagens(db, conversa_id)
     return templates.TemplateResponse(
         "_mensagens_fragment.html",

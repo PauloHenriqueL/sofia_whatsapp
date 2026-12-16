@@ -23,9 +23,6 @@ from app.routers import (
     notificacoes,
     pagamentos,
     painel,
-    painel_config_sofia2,
-    painel_sofia2,
-    privacidade,
     tasks,
     webhook,
 )
@@ -38,18 +35,15 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     """Startup e shutdown da aplicação"""
     logger.info(f"Sofia iniciando em {settings.environment} environment")
-    # Carrega os valores de negócio e os prompts da Sofia-2 editados no painel
-    # pro cache em memória.
+    # Carrega os valores de negócio salvos no banco pro cache em memória.
     # Falha aqui (ex.: tabela ainda não migrada) não derruba o app: usa os padrões.
     try:
         from app.database import async_session
         from app.services import config_negocio, config_prompt
-        from app.sofia2 import edicao
 
         async with async_session() as db:
             await config_negocio.carregar_do_banco(db)
             await config_prompt.avisar_textos_orfaos(db)
-            await edicao.carregar_do_banco(db)
     except Exception:
         logger.exception("Não carreguei a config (valores/prompts); seguindo com os padrões")
     # Migra o login do PAINEL_USER/PAINEL_PASSWORD do .env pra tabela usuario,
@@ -70,11 +64,7 @@ async def lifespan(app: FastAPI):
 
     llm_client.ao_bloquear_conta = escalation.avisar_conta_bloqueada
     llm_client.ao_recuperar_conta = escalation.avisar_conta_recuperada
-    from app.sofia2 import relogio_interno
-
-    relogio = relogio_interno.iniciar()
     yield
-    relogio.cancel()
     logger.info("Sofia encerrada")
 
 
@@ -127,13 +117,10 @@ app.include_router(painel.router)
 app.include_router(notificacoes.router)
 app.include_router(pagamentos.router)
 app.include_router(pagamentos.publico)
-app.include_router(painel_sofia2.router)
-app.include_router(painel_config_sofia2.router)
 app.include_router(
     links.router
 )  # /l/{slug} e /api/links/{slug} — públicas (quem abre é o paciente)
 app.include_router(tasks.router)
-app.include_router(privacidade.router)  # /privacidade — pública (link no aviso de IA)
 
 
 _STATIC = Path(__file__).resolve().parent / "static"

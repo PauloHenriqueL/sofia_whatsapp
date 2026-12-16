@@ -85,10 +85,6 @@ MOTIVO_LABELS = {
     "audio_recebido": "mandou um áudio que não deu pra entender",
     "anexo_recebido": "mandou uma imagem ou documento (veja no painel)",
     "outro": "outro (ver contexto)",
-    # Da Sofia-2 (`sofia2/coordenadora.MOTIVOS`), além dos de cima.
-    "devolucao": "pediu a devolução da primeira mensalidade",
-    "horario_tres_buscas": "não achou horário em três buscas",
-    "audio_sem_transcricao": "mandou um áudio que não deu para abrir",
     # Não é tool do modelo: abre quando alguém responde ao contato que a equipe
     # iniciou pelo painel (services/inicio_contato.py).
     "respondeu_contato": "respondeu ao contato que a equipe iniciou",

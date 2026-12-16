@@ -310,7 +310,7 @@ class TestPaginaPagamentos:
         await _login(client)
         resp = await client.get(f"/painel/pagamentos/?aba={aba}&conversa_id=3")
         assert resp.status_code == 303
-        assert resp.headers["location"] == "/painel/sofia2/mensalidade?conversa_id=3"
+        assert resp.headers["location"] == "/painel/pagamentos/mensalidade?conversa_id=3"
 
     @pytest.mark.asyncio
     async def test_aba_assinaturas_lista_do_stripe(self, ambiente, stripe_ligado):

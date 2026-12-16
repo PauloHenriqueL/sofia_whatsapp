@@ -3,8 +3,13 @@
 {% block corpo %}
 {% include "_topbar.html" %}
 <div class="container-app" style="max-width:920px">
-  {% include "painel_sofia2_abas.html" %}
-  <p class="muted" style="margin:12px 0">A mesma cobrança que a Sofia faz na conversa: o Hamilton abre a mensalidade no Asaas (ou devolve a que já está aberta igual) e entrega o link ou o Pix.</p>
+  <div class="page-head">
+    <div>
+      <h1>Gerar mensalidade</h1>
+      <div class="subtitle">O Hamilton abre a mensalidade no Asaas (ou devolve a que já está aberta igual) e entrega o link ou o Pix.</div>
+    </div>
+    <a class="btn btn-ghost btn-sm" href="/painel/pagamentos/"><i class="bi bi-arrow-left"></i> Pagamentos</a>
+  </div>
 
   {% if erro %}
   <div class="aviso aviso--erro"><i class="bi bi-exclamation-triangle"></i> {{ erro }}</div>
@@ -24,7 +29,7 @@
   </div>
   {% endif %}
 
-  <form class="card" style="padding:18px; max-width:560px" method="post" action="/painel/sofia2/mensalidade">
+  <form class="card" style="padding:18px; max-width:560px" method="post" action="/painel/pagamentos/mensalidade">
     <div class="login-field">
       <label for="ms-conversa">Conversa</label>
       <select class="input" id="ms-conversa" name="conversa_id" required>

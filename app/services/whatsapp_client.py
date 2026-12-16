@@ -307,7 +307,6 @@ async def enviar_template(
     parametros: list[str] | None = None,
     language_code: str = "pt_BR",
     botoes: list[str] | None = None,
-    link: str | None = None,
 ) -> dict[str, Any]:
     """Envia uma mensagem de template aprovado.
 
@@ -322,8 +321,6 @@ async def enviar_template(
         botoes: payloads dos botões de resposta rápida, na ordem dos botões do
             template. É o que volta no webhook (`button.payload`) quando a
             pessoa toca: um código nosso em vez do rótulo, que é só texto.
-        link: o fim da URL do botão de link do template, que vem depois dos
-            de resposta rápida (ex.: `pix_do_mes`).
 
     Returns:
         Resposta JSON da Cloud API.
@@ -350,15 +347,6 @@ async def enviar_template(
                 "sub_type": "quick_reply",
                 "index": str(indice),
                 "parameters": [{"type": "payload", "payload": codigo}],
-            }
-        )
-    if link:
-        componentes.append(
-            {
-                "type": "button",
-                "sub_type": "url",
-                "index": str(len(botoes or [])),
-                "parameters": [{"type": "text", "text": link}],
             }
         )
     if componentes:

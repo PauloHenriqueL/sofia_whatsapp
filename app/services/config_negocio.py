@@ -181,16 +181,6 @@ CAMPOS: dict[str, Campo] = {
         "número da lista, ele volta a ser terapeuta na próxima mensagem.</em>",
         "automacoes",
     ),
-    "numeros_sofia2": Campo(
-        "Sofia nova: celulares atendidos em teste",
-        "",
-        "texto",
-        "Celulares separados por vírgula, ex.: (31) 98888-7777. Só esses números são "
-        "atendidos pela Sofia nova, ainda em teste; todos os outros seguem com a Sofia de "
-        "hoje. Celular de terapeuta precisa estar também no modo teste. "
-        "<em>Em branco, a Sofia nova fica desligada.</em>",
-        "automacoes",
-    ),
     "preco_terapia_mensal": Campo(
         "Mensalidade da terapia",
         settings.preco_terapia_mensal,
@@ -259,7 +249,7 @@ CAMPOS: dict[str, Campo] = {
         "texto",
         "Nome do template aprovado na Meta que avisa o terapeuta de que um paciente "
         "não pagou a 1ª mensalidade. Recebe o primeiro nome do terapeuta como {{1}} e "
-        'tem um botão "Ver". <em>Em branco, o botão "Avisar terapeuta" fica desligado.</em>',
+        "tem um botão \"Ver\". <em>Em branco, o botão \"Avisar terapeuta\" fica desligado.</em>",
         "valores",
     ),
     "template_inicio_contato": Campo(
@@ -332,230 +322,11 @@ def campos_do_grupo(grupo: str) -> dict[str, Campo]:
     return {c: campo for c, campo in CAMPOS.items() if campo.grupo == grupo}
 
 
-# Configuração da Sofia-2 (`/painel/config-sofia2`). Fica fora de `CAMPOS` porque o
-# POST de `/painel/config` grava como desligado todo interruptor que não veio no
-# formulário dele. O padrão de cada valor é o que o código e os textos usavam fixo
-# (menos a ligação da devolução, que ainda não tem prazo no código).
-_DESTINO = (
-    "Um link, um e-mail ou um telefone, que a Sofia passa à pessoa. "
-    "<em>Em branco, ela chama a coordenadora (<code>nao_e_paciente</code>).</em>"
-)
-CAMPOS_SOFIA2: dict[str, Campo] = {
-    "envio_abertura_hora": Campo(
-        "Começa a mandar às",
-        9,
-        "int",
-        "Mensagem que a Sofia inicia (modelo da Meta) só sai dentro deste horário. "
-        "<em>A crise e o paciente em risco saem a qualquer hora.</em>",
-        sufixo="h",
-    ),
-    "envio_fechamento_hora": Campo(
-        "Para de mandar às",
-        21,
-        "int",
-        "Fora do horário, espera a abertura do dia seguinte.",
-        sufixo="h",
-    ),
-    "prazo_paciente_novo_horas": Campo(
-        "Paciente novo: o terapeuta toca no aviso em",
-        24,
-        "int",
-        "Depois disso, a coordenadora e o supervisor recebem o aviso, juntos.",
-        sufixo="h",
-    ),
-    "prazo_confirmacao_terapeuta_horas": Campo(
-        "Confirmação da primeira sessão: o terapeuta responde em",
-        24,
-        "int",
-        "Depois disso, a pergunta vai ao supervisor.",
-        sufixo="h",
-    ),
-    "prazo_confirmacao_supervisor_dias": Campo(
-        "…o supervisor responde em",
-        3,
-        "int",
-        "Depois disso, a pergunta vai à coordenadora.",
-        sufixo="dias",
-    ),
-    "prazo_pagou_parou_horas": Campo(
-        "Pagou e não terminou a marcação: chamar a coordenadora depois de",
-        24,
-        "int",
-        "Contadas do lembrete (ou, com a janela de 24 h fechada, do aviso de pagamento recebido).",
-        sufixo="h",
-    ),
-    "link_detalhes": Campo(
-        "Página de detalhes dos dados",
-        f"{settings.base_url}/privacidade",
-        "texto",
-        "Vai no aviso de IA. Troque pelo endereço no site da Allos quando a página for publicada lá.",
-    ),
-    "link_site": Campo("Site da Allos", "", "texto"),
-    "link_instagram": Campo("Instagram da Allos", "", "texto"),
-    "destino_estagio": Campo("Estágio e formação", "", "texto", _DESTINO),
-    "destino_parceria": Campo("Parceria", "", "texto", _DESTINO),
-    "destino_fornecedor": Campo("Fornecedor", "", "texto", _DESTINO),
-    "destino_imprensa": Campo("Imprensa", "", "texto", _DESTINO),
-    "mensalidade_em_aberto_dias": Campo(
-        "Mensalidade em aberto: avisar a equipe depois de",
-        7,
-        "int",
-        "Dias depois do vencimento sem pagamento. Terapeuta, supervisor e coordenadora "
-        "recebem o aviso juntos. <em>Não há aviso de atraso ao paciente.</em>",
-        sufixo="dias",
-    ),
-    "prazo_ligacao_devolucao_dias": Campo(
-        "Devolução: a coordenadora liga em até",
-        7,
-        "int",
-        "Depois do estorno, o comprovante vai com o convite para uma ligação. "
-        "<em>A confirmar com a equipe; a Sofia-2 ainda não usa este prazo.</em>",
-        sufixo="dias",
-    ),
-    "link_google": Campo(
-        "Deixar avaliação no Google",
-        "",
-        "texto",
-        "Vai no pedido de avaliação dos contatos de acompanhamento (depois da primeira sessão "
-        "e aos 60 dias). <em>Em branco, o pedido de avaliação não sai.</em>",
-    ),
-    "link_google_notas": Campo(
-        "Página do Google com as notas da Allos",
-        "https://maps.app.goo.gl/vXxJWsNxTCGSLbhGA",
-        "texto",
-        "Vai na frase do Google, na apresentação.",
-    ),
-    "link_playlist": Campo(
-        "Playlist dos atendimentos simulados",
-        "",
-        "texto",
-        "Vai na frase dos vídeos (escolha da clínica e argumentos).",
-    ),
-    "link_tabela_honorarios": Campo(
-        "Tabela de honorários do CFP",
-        "https://site.cfp.org.br/servicos/tabela-de-honorarios/",
-        "texto",
-        "Argumento das objeções. <em>Em branco, o argumento não é usado.</em>",
-    ),
-    "link_crp": Campo(
-        "Consulta da inscrição no CRP",
-        "https://cadastro.cfp.org.br (aba Pessoa Jurídica, registro CRP-04/PJ 04388)",
-        "texto",
-        "Argumento das objeções. <em>Em branco, o argumento não é usado.</em>",
-    ),
-    "frase_google_ativa": Campo(
-        "Frase do Google",
-        True,
-        "bool",
-        "“Nunca recebemos, de um paciente, uma nota no Google que não fosse 5 estrelas.” "
-        "<em>Desligue assim que aparecer uma nota menor; sem o link das notas, ela também não sai.</em>",
-    ),
-    "frase_videos_ativa": Campo(
-        "Frase dos vídeos",
-        True,
-        "bool",
-        "“Dá pra ver como eles atendem, em sessões com pacientes simulados.” "
-        "<em>Sem o link da playlist, ela não sai.</em>",
-    ),
-    "frase_fila_ativa": Campo(
-        "Frase da fila",
-        True,
-        "bool",
-        "“…mas ela costuma andar bem rápido”, na faixa sem vaga. "
-        "<em>Desligue se a espera das filas de R$ 200 e R$ 150 crescer.</em>",
-    ),
-    "ordem_argumentos": Campo(
-        "Ordem do banco de argumentos",
-        "",
-        "texto",
-        "Um id por linha, na ordem de preferência; vale dentro de cada grupo. Id que não "
-        "estiver aqui vem depois, na ordem do arquivo. <em>Em branco, vale a ordem do arquivo.</em>",
-    ),
-}
-
-# (chave, título, ícone, descrição, campos). Os preços ficam fora até a Sofia-2 lê-los: hoje
-# estão nos textos do pacote e na tabela de valores do Hamilton.
-GRUPOS_SOFIA2: list[tuple[str, str, str, str, tuple[str, ...]]] = [
-    (
-        "envio",
-        "Núcleo · horário de envio",
-        "bi-clock",
-        "Vale para as mensagens que a Sofia começa, por modelo da Meta.",
-        ("envio_abertura_hora", "envio_fechamento_hora"),
-    ),
-    (
-        "pendencias",
-        "Núcleo · prazos das pendências",
-        "bi-hourglass-split",
-        "Quanto a equipe tem para responder antes de a pendência subir de nível.",
-        (
-            "prazo_paciente_novo_horas",
-            "prazo_confirmacao_terapeuta_horas",
-            "prazo_confirmacao_supervisor_dias",
-            "prazo_pagou_parou_horas",
-        ),
-    ),
-    (
-        "links_gerais",
-        "Núcleo · links gerais",
-        "bi-link-45deg",
-        "",
-        ("link_detalhes", "link_site", "link_instagram"),
-    ),
-    (
-        "destinos",
-        "Núcleo · quem não procura atendimento",
-        "bi-signpost-split",
-        "Para onde a Sofia leva cada pedido. A coordenadora é o destino enquanto nada for configurado.",
-        (
-            "destino_estagio",
-            "destino_parceria",
-            "destino_fornecedor",
-            "destino_imprensa",
-        ),
-    ),
-    (
-        "prazos_terapia",
-        "Terapia · prazos da cobrança e da devolução",
-        "bi-calendar-check",
-        "",
-        ("mensalidade_em_aberto_dias", "prazo_ligacao_devolucao_dias"),
-    ),
-    (
-        "links_terapia",
-        "Terapia · links",
-        "bi-link",
-        "",
-        (
-            "link_google",
-            "link_google_notas",
-            "link_playlist",
-            "link_tabela_honorarios",
-            "link_crp",
-        ),
-    ),
-    (
-        "frases",
-        "Terapia · frases",
-        "bi-toggles",
-        "Cada chave tira uma frase do texto, sem mexer no resto.",
-        ("frase_google_ativa", "frase_videos_ativa", "frase_fila_ativa"),
-    ),
-    (
-        "argumentos",
-        "Terapia · banco de argumentos",
-        "bi-list-ol",
-        "A ordem é a de preferência, usada quando nada no que a pessoa disse aponta para um argumento.",
-        ("ordem_argumentos",),
-    ),
-]
-
-TODOS = {**CAMPOS, **CAMPOS_SOFIA2}
-_cache: dict[str, object] = {chave: campo.padrao for chave, campo in TODOS.items()}
+_cache: dict[str, object] = {chave: campo.padrao for chave, campo in CAMPOS.items()}
 
 
 def _tipo(chave: str) -> str:
-    return TODOS[chave].tipo
+    return CAMPOS[chave].tipo
 
 
 def _parse(chave: str, texto: str):
@@ -585,14 +356,14 @@ def valores() -> dict[str, object]:
 
 
 def valor(chave: str):
-    return _cache.get(chave, TODOS[chave].padrao)
+    return _cache.get(chave, CAMPOS[chave].padrao)
 
 
 async def carregar_do_banco(db: AsyncSession) -> None:
     """Sobrepõe os padrões com o que estiver salvo no banco. Chamado no startup."""
     rows = (await db.execute(select(Configuracao))).scalars().all()
     for r in rows:
-        if r.chave in TODOS:
+        if r.chave in CAMPOS:
             try:
                 _cache[r.chave] = _parse(r.chave, r.valor)
             except (TypeError, ValueError):
@@ -602,7 +373,7 @@ async def carregar_do_banco(db: AsyncSession) -> None:
 async def salvar(db: AsyncSession, novos: dict) -> None:
     """Persiste (upsert) os valores informados e atualiza o cache em memória."""
     for chave, valor_novo in novos.items():
-        if chave not in TODOS:
+        if chave not in CAMPOS:
             continue
         texto = _serialize(chave, valor_novo)
         existente = (

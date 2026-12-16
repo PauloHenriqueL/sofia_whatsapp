@@ -1,8 +1,9 @@
 """Adaptador da cobrança da terapia no Hamilton (`/api/v1/cobranca/`), que fala com o Asaas.
 
-A Sofia guarda a clínica como "clinica_allos"/"clinica_escola" e a faixa como 200, 150 ou
-nada (valor cheio); o Hamilton usa "allos"/"escola" e "cheia"/"200"/"150" e recusa valor
-fora da lista dele (`cobranca/models.py`, VALORES_PERMITIDOS), que `VALORES` repete.
+Usado pelo gerador manual da mensalidade no painel (`/painel/pagamentos/mensalidade`).
+A clínica vai como "clinica_allos"/"clinica_escola" e a faixa como 200, 150 ou nada (valor
+cheio); o Hamilton usa "allos"/"escola" e "cheia"/"200"/"150" e recusa valor fora da lista
+dele (`cobranca/models.py`, VALORES_PERMITIDOS), que `VALORES` repete.
 """
 
 from app.services.hamilton_client import HamiltonClient, HamiltonError
@@ -12,6 +13,12 @@ VALORES = {
     ("clinica_escola", 200): 200,
     ("clinica_escola", 150): 150,
     ("clinica_allos", None): 500,
+}
+CLINICAS = {"clinica_allos": "Clínica Allos", "clinica_escola": "Clínica-escola"}
+FORMAS = {
+    "Pix Automático": "pix_automatico",
+    "Pix todo mês": "pix_mes",
+    "Cartão": "cartao",
 }
 _CLINICA = {"clinica_allos": "allos", "clinica_escola": "escola"}
 _ROTA = "/api/v1/cobranca/mensalidades/"
@@ -47,7 +54,7 @@ async def criar_mensalidade(
     """Abre a mensalidade (ou devolve a aberta igual) e a entrega: `mensalidade`, `forma`,
     `situacao`, `link` (cartão) ou `pix_copia_e_cola`/`pix_imagem` (Pix).
 
-    `pagador`: nome e cpf (11 dígitos); o CPF só passa por aqui.
+    `pagador`: nome, cpf (11 dígitos) e cep; o CPF só passa por aqui.
     """
     resp = await cliente._request(
         "POST",
@@ -66,12 +73,4 @@ async def criar_mensalidade(
         raise DadosRecusados(_campos_recusados(resp.json()))
     if resp.status_code != 201:
         raise HamiltonError(f"Criação da mensalidade falhou ({resp.status_code})")
-    return resp.json()
-
-
-async def consultar_mensalidade(cliente: HamiltonClient, pk: int) -> dict:
-    """`mensalidade`, `forma`, `situacao` e `pago` (alguma cobrança dela caiu)."""
-    resp = await cliente._request("GET", f"{_ROTA}{pk}/")
-    if resp.status_code != 200:
-        raise HamiltonError(f"Consulta da mensalidade {pk} falhou ({resp.status_code})")
     return resp.json()

@@ -349,7 +349,7 @@ async def iniciar(
         return await _convidar(db, conversa, agora)
     # Assinatura nova no Stripe fechou (A21) e esta cobrança não tem CPF nem CEP de quem
     # paga, que o Hamilton/Asaas pede: só vai o link que já existir; sem ele, `erro_link`
-    # leva à Thainá, que gera a mensalidade no painel (/painel/sofia2/mensalidade).
+    # leva à Thainá, que gera a mensalidade no painel (/painel/pagamentos/mensalidade).
     link = await _link_atual(db, conversa)
     # O contrato entra na MESMA mensagem que o pagamento: são a mesma decisão pra
     # o paciente (fechar). Separar em duas etapas de 44h cada empilharia ~4 dias
