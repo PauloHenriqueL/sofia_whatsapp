@@ -113,6 +113,43 @@
     </span>
   </div>
   {% endif %}
+  {# O card da Hoje perde o pedido quando alguém decide. Aqui ele continua, com o
+     parecer e quem deu, até as férias acabarem. #}
+  {% if pedidos_ferias %}
+  <div class="card {{ 'card--atencao' if pedidos_ferias|selectattr('pendente')|list else 'card--calmo' }}" style="margin:14px 0">
+    <div class="card-topo">
+      <h2><i class="bi bi-airplane" style="color:var(--teal-500)"></i> Férias e recessos</h2>
+      <div class="nota">
+        A Sofia não avisa o terapeuta do parecer: a resposta você dá aqui na conversa.
+      </div>
+    </div>
+    <div class="fila">
+      {% for f in pedidos_ferias %}
+      <div class="item">
+        <div class="quem">
+          <div class="nome">{{ f.tipo }} · {{ f.dias }} dia{{ 's' if f.dias != 1 }}</div>
+          <div class="meta">{{ f.periodo }}</div>
+          <div class="meta">Pedido em {{ f.quando|data }}</div>
+        </div>
+        {% include "_ferias_respostas.html" %}
+        {% if f.pendente %}
+        <form method="post" action="/painel/ferias/{{ f.id }}/parecer" class="acao-inline">
+          <input type="hidden" name="origem" value="conversa">
+          {% if voltar_terapeutas %}<input type="hidden" name="de" value="terapeutas">{% endif %}
+          <button class="btn btn-primary btn-sm" type="submit" name="decisao" value="aprovar"><i class="bi bi-check2"></i> Aprovar</button>
+          <button class="btn btn-ghost btn-sm" type="submit" name="decisao" value="recusar"><i class="bi bi-x"></i> Recusar</button>
+        </form>
+        {% else %}
+        <div>
+          <span class="chip {{ 'chip--ok' if f.status == 'aprovado' else 'chip--urgente' }}">{{ 'Aprovado' if f.status == 'aprovado' else 'Recusado' }}</span>
+          <div class="quando">{% if f.decidido_por %}por {{ f.decidido_por }}{% endif %}{% if f.decidido_em %} em {{ f.decidido_em|data }}{% endif %}</div>
+        </div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
   {% if em_pesquisa or em_cobranca %}
   <div class="aviso" style="margin-top:14px">
     <i class="bi bi-robot"></i>

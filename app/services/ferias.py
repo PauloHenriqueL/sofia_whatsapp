@@ -15,8 +15,9 @@ Como se encaixa no resto:
 - **O pedido mora na Sofia, não no Hamilton** (tabela `pedido_ferias`). Liga ao
   terapeuta pelo `terapeuta_id` que o Hamilton devolve ao reconhecer o telefone.
 - **O parecer é da coordenação, no painel** (card "Férias para dar parecer" da
-  tela Hoje). Marcar aprovado/recusado não manda nada ao terapeuta: quem escreve
-  a ele é a coordenação, assumindo a conversa (decisão da Thainá, 30/11).
+  tela Hoje, e dentro da conversa do terapeuta). Marcar aprovado/recusado não
+  manda nada ao terapeuta: quem escreve a ele é a coordenação, assumindo a
+  conversa (decisão da Thainá, 30/11).
 - **As datas são as que o terapeuta escreveu** (Thainá, 30/11): a Sofia não
   calcula "duas semanas a partir do dia 10". O código confere que o dia de início
   e o de fim (ou o da volta) aparecem nas mensagens dele (`dias_escritos`).
@@ -481,6 +482,9 @@ def _item(pedido: PedidoFerias) -> dict:
         "status": pedido.status,
         "status_rotulo": ROTULO_STATUS.get(pedido.status, pedido.status),
         "quando": pedido.criado_em,
+        "pendente": pedido.status == PENDENTE,
+        "decidido_em": pedido.decidido_em,
+        "decidido_por": pedido.decidido_por,
     }
 
 
@@ -494,15 +498,32 @@ async def pendentes(db: AsyncSession) -> list[dict]:
     return [_item(p) for p in (await db.execute(q)).scalars().all()]
 
 
-async def decidir(db: AsyncSession, pedido_id: int, aprovado: bool, usuario: str) -> bool:
+async def na_conversa(db: AsyncSession, conversa_id: int, dia: date | None = None) -> list[dict]:
+    """Os pedidos que a tela da conversa mostra, mais novos primeiro: os que ainda
+    não acabaram, com o parecer e quem deu, e os que seguem esperando parecer.
+
+    O card da Hoje perde o pedido assim que alguém decide; sem isto, quem abria a
+    conversa não tinha como saber que ele já estava aprovado (15/12/2026).
+    """
+    dia = dia or hoje()
+    return [
+        _item(p)
+        for p in await pedidos_da_conversa(db, conversa_id)
+        if p.status == PENDENTE or p.data_fim >= dia
+    ]
+
+
+async def decidir(
+    db: AsyncSession, pedido_id: int, aprovado: bool, usuario: str
+) -> PedidoFerias | None:
     pedido = await db.get(PedidoFerias, pedido_id)
     if pedido is None:
-        return False
+        return None
     pedido.status = APROVADO if aprovado else RECUSADO
     pedido.decidido_em = datetime.now(timezone.utc)
     pedido.decidido_por = (usuario or "")[:50] or None
     await db.commit()
-    return True
+    return pedido
 
 
 async def por_terapeuta(db: AsyncSession, ids: list[int], dia: date | None = None) -> dict[int, list[dict]]:

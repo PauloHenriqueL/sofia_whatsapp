@@ -1,0 +1,10 @@
+{# O que o terapeuta respondeu no pedido de férias `f` (tela Hoje e conversa). #}
+<div class="oque">
+  <span class="chip {{ 'chip--ok' if f.supervisor else 'chip--atencao' }}">
+    {{ 'Conversou com o supervisor' if f.supervisor else 'Não conversou com o supervisor' }}
+  </span>
+  <span class="chip {{ 'chip--atencao' if f.pacientes else 'chip--ok' }}">
+    {{ 'Já avisou os pacientes' if f.pacientes else 'Ainda não avisou os pacientes' }}
+  </span>
+  {% if f.observacao %}<div class="muted" style="font-size:13px; margin-top:4px">“{{ f.observacao }}”</div>{% endif %}
+</div>

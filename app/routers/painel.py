@@ -271,13 +271,23 @@ async def parecer_ferias(
     request: Request,
     pedido_id: int,
     decisao: str = Form(...),
+    origem: str = Form(""),
+    de: str = Form(""),
     db: AsyncSession = Depends(get_db),
 ):
+    """`origem=conversa`: o parecer foi dado na tela da conversa, e é para ela que
+    a pessoa volta (`de=terapeutas` mantém o "voltar" da aba Terapeutas)."""
     if decisao not in ("aprovar", "recusar"):
         raise HTTPException(status_code=400, detail="Decisão inválida")
     usuario = request.session.get("usuario") or "equipe"
-    if not await ferias_service.decidir(db, pedido_id, decisao == "aprovar", usuario):
+    pedido = await ferias_service.decidir(db, pedido_id, decisao == "aprovar", usuario)
+    if pedido is None:
         raise HTTPException(status_code=404, detail="Pedido não encontrado")
+    if origem == "conversa":
+        sufixo = "?de=terapeutas" if de == "terapeutas" else ""
+        return RedirectResponse(
+            f"/painel/conversas/{pedido.conversa_id}/{sufixo}", status_code=303
+        )
     feito = "ferias_aprovadas" if decisao == "aprovar" else "ferias_recusadas"
     return RedirectResponse(f"/painel/?feito={feito}", status_code=303)
 
@@ -894,6 +904,7 @@ async def pagina_conversa(
             "escaladas": await painel.listar_escaladas(db, conversa_id),
             "de_terapeuta": conversa.eh_terapeuta,
             "voltar_terapeutas": de == "terapeutas",
+            "pedidos_ferias": await ferias_service.na_conversa(db, conversa_id),
             "hamilton_url": painel.url_hamilton_paciente(conversa.paciente_hamilton_id),
             "max_anexo": midia.TAMANHO_MAXIMO,
             "stripe_configurado": stripe_client.configurado(),

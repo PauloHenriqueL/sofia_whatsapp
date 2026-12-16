@@ -12,8 +12,9 @@ O que estes testes seguram:
 3. **Outro assunto vai para a coordenação** (Thainá, 30/11): escala como a
    conversa de paciente, também quando a fala promete e a ferramenta não vem, e
    quando a IA está fora. **Modo humano cala a Sofia** com terapeuta.
-4. **O parecer é do painel** e aparece na tela de encaminhamento, junto da
-   carga do terapeuta que o Hamilton manda.
+4. **O parecer é do painel** (Hoje ou a conversa, que também diz quem deu) e
+   aparece na tela de encaminhamento, junto da carga do terapeuta que o Hamilton
+   manda.
 """
 
 import hashlib
@@ -550,6 +551,60 @@ class TestPainel:
         assert pedido.decidido_por == settings.painel_user
         # Marcar no painel não escreve ao terapeuta.
         assert meta == []
+
+    @pytest.mark.asyncio
+    async def test_conversa_deixa_dar_o_parecer_e_mostra_quem_deu(self, sofia, hamilton, meta):
+        """O pedido aprovado sumia da Hoje e a conversa não dizia nada: parecia que
+        ele nunca tinha chegado (Thainá, 15/12/2026)."""
+        pid = await self._pedido(sofia)
+        [pedido] = await _pedidos(sofia)
+        tela = f"/painel/conversas/{pedido.conversa_id}/"
+        await _login(sofia)
+
+        resp = await sofia.get(tela + "?de=terapeutas")
+        assert f"{INICIO:%d/%m/%Y} a {FIM:%d/%m/%Y}" in resp.text
+        assert "Não conversou com o supervisor" in resp.text
+        assert f'action="/painel/ferias/{pid}/parecer"' in resp.text
+        assert 'value="aprovar"' in resp.text and 'value="recusar"' in resp.text
+
+        resp = await sofia.post(
+            f"/painel/ferias/{pid}/parecer",
+            data={"decisao": "aprovar", "origem": "conversa", "de": "terapeutas"},
+        )
+        assert resp.status_code == 303
+        assert resp.headers["location"] == tela + "?de=terapeutas"
+
+        resp = await sofia.get(tela)
+        assert ">Aprovado</span>" in resp.text
+        assert f"por {settings.painel_user} em " in resp.text
+        assert "/parecer" not in resp.text  # decidido: os botões saem
+        assert meta == []
+
+    @pytest.mark.asyncio
+    async def test_conversa_mostra_recusado_e_esconde_ferias_que_ja_acabaram(
+        self, sofia, hamilton, meta
+    ):
+        await self._pedido(sofia, status=ferias.RECUSADO, decidido_por="amanda")
+        passado = dict(data_inicio=HOJE - timedelta(days=20), data_fim=HOJE - timedelta(days=10))
+        await self._pedido(sofia, status=ferias.APROVADO, **passado)
+        [pedido, _] = await _pedidos(sofia)
+        await _login(sofia)
+        resp = await sofia.get(f"/painel/conversas/{pedido.conversa_id}/")
+        assert ">Recusado</span>" in resp.text and "por amanda" in resp.text
+        assert ">Aprovado</span>" not in resp.text
+        # Pendente não some por data: continua na fila da Hoje, então aparece aqui também.
+        await self._pedido(sofia, **passado)
+        resp = await sofia.get(f"/painel/conversas/{pedido.conversa_id}/")
+        assert 'value="aprovar"' in resp.text
+
+    @pytest.mark.asyncio
+    async def test_conversa_sem_pedido_nao_mostra_o_quadro(self, sofia, hamilton, meta):
+        cid = await _nova(sofia, RENATO)
+        await self._pedido(sofia)  # de outra conversa
+        await _login(sofia)
+        resp = await sofia.get(f"/painel/conversas/{cid}/")
+        assert resp.status_code == 200
+        assert "Férias e recessos" not in resp.text
 
     @pytest.mark.asyncio
     async def test_parecer_invalido_ou_inexistente(self, sofia, hamilton, meta):

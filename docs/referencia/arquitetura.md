@@ -343,7 +343,10 @@ Pedido da Thainá: saber, na hora de encaminhar, quem vai se ausentar.
   não duplicado. As datas são conferidas em código (`ferias.validar`).
 - **Aviso à equipe** pelo `alerta_thaina` de sempre (`escalation.alertar_equipe`).
 - **Parecer**: card "Férias para dar parecer" na tela Hoje, `POST /painel/ferias/{id}/parecer`.
-  Só registra; não escreve ao terapeuta (decisão da Thainá).
+  Só registra; não escreve ao terapeuta (decisão da Thainá). O card perde o pedido assim
+  que alguém decide, então a tela da conversa (`ferias.na_conversa`) também o mostra até
+  as férias acabarem, com o parecer, quem deu e quando; enquanto está pendente, os dois
+  botões ficam lá também (`origem=conversa` no mesmo POST volta para a conversa).
 - **Encaminhamento**: `preparar_candidatos(..., ferias=...)` põe as férias pendentes e
   aprovadas que ainda não acabaram em cada candidato, e `carga` mostra "X de Y pacientes"
   com `pacientes_ativos`/`pacientes_max`, que o Hamilton passou a mandar na lista de
