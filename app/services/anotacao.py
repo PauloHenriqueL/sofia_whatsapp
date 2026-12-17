@@ -61,6 +61,7 @@ Devolva SÓ um JSON, sem texto em volta, com as chaves que você encontrar:
 - nome_completo: o nome de quem vai ser atendido, como a pessoa escreveu
 - data_nascimento: no formato AAAA-MM-DD, só se dia, mês e ano foram ditos
 - horarios_disponiveis: com as palavras dela
+- telefone_contato: só se a pessoa passou um telefone de contato, com DDD
 - preferencia_terapeuta: abordagem, gênero ou perfil de terapeuta que ela pediu
 - motivo_busca: o que ela disse que a trouxe
 - como_conheceu: como ela chegou até a Allos, se ela disse
@@ -78,6 +79,7 @@ CAMPOS_ACEITOS = (
     "nome_completo",
     "data_nascimento",
     "horarios_disponiveis",
+    "telefone_contato",
     "preferencia_terapeuta",
     "motivo_busca",
     "como_conheceu",

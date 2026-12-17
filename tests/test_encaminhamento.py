@@ -1046,6 +1046,27 @@ class TestEnvioManual:
         assert "falta a data de nascimento" in html
 
     @pytest.mark.asyncio
+    async def test_dados_recem_mandados_sao_lidos_na_hora(self, sofia, hamilton, meta):
+        """Ariane, 17/12/2026: mandou nome e nascimento e o botão foi apertado no
+        minuto seguinte, antes da anotação do cron. O botão relê a conversa."""
+        from unittest.mock import AsyncMock, patch
+
+        from app.services import anotacao
+
+        async with sofia.banco() as s:
+            c = (await s.execute(select(Conversa))).scalar_one()
+            c.paciente_hamilton_id = None
+            c.dados_coletados = {}
+            await s.commit()
+        await _logar(sofia, sofia.banco)
+        lido = AsyncMock(return_value={"nome_completo": "Maria Clara Souza",
+                                       "data_nascimento": "2003-04-02"})
+        with patch.object(anotacao, "extrair", lido):
+            destino = await self._enviar(sofia)
+        assert "faltam_dados" not in destino
+        lido.assert_awaited_once()
+
+    @pytest.mark.asyncio
     async def test_trava_desligada_avisa_em_vez_de_sumir(self, sofia, hamilton, meta):
         hamilton.ativo = False
         await _logar(sofia, sofia.banco)

@@ -556,6 +556,11 @@ _PRECISA_PARA_CADASTRAR = (
 )
 
 
+def _faltam_para_cadastrar(conversa: Conversa) -> list[str]:
+    dados = conversa.dados_coletados or {}
+    return [rotulo for campo, rotulo in _PRECISA_PARA_CADASTRAR if not dados.get(campo)]
+
+
 async def enviar_manual(db: AsyncSession, conversa: Conversa) -> dict:
     """Põe (ou repõe) o paciente desta conversa na fila do encaminhamento.
 
@@ -577,8 +582,20 @@ async def enviar_manual(db: AsyncSession, conversa: Conversa) -> dict:
             # O pedido seria aceito, mas não apareceria em tela nenhuma.
             return {"codigo": "desligado"}
         if conversa.paciente_hamilton_id is None:
-            dados = conversa.dados_coletados or {}
-            faltam = [rotulo for campo, rotulo in _PRECISA_PARA_CADASTRAR if not dados.get(campo)]
+            faltam = _faltam_para_cadastrar(conversa)
+            if faltam:
+                # O card só é preenchido com a conversa parada há 10 minutos. Quem
+                # acabou de mandar os dados (Ariane, 17/12/2026: a pessoa respondeu
+                # à coordenação e o botão foi apertado no minuto seguinte) seria
+                # barrado com o nome escrito na tela. Relê a conversa agora.
+                from app.services import anotacao
+
+                try:
+                    await anotacao.anotar(db, conversa, datetime.now(timezone.utc))
+                except Exception:  # noqa: BLE001 — sem a releitura, só avisa o que falta
+                    logger.warning("Releitura dos dados da conversa %s falhou", conversa.id)
+                    await db.rollback()
+                faltam = _faltam_para_cadastrar(conversa)
             if faltam:
                 return {"codigo": "faltam_dados", "faltam": faltam}
             await cadastro.cadastrar_paciente(db, conversa)
