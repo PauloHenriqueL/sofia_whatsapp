@@ -282,10 +282,12 @@ async def parecer_ferias(
     pedido = await ferias_service.decidir(db, pedido_id, decisao == "aprovar", usuario)
     if pedido is None:
         raise HTTPException(status_code=404, detail="Pedido não encontrado")
-    # Aprovação: a Sofia avisa o terapeuta (Thainá, 18/12/2026).
+    # A Sofia avisa o terapeuta do parecer, aprovado ou não (Thainá, 18/12/2026).
     aviso = ""
-    if decisao == "aprovar" and getattr(pedido, "mudou_agora", True):
-        aviso = await ferias_service.avisar_aprovacao(db, pedido)
+    if getattr(pedido, "mudou_agora", True):
+        aviso = await ferias_service.avisar_parecer(db, pedido)
+        if decisao == "recusar":
+            aviso = f"{aviso}_recusa"
     if origem == "conversa":
         params = [p for p in ("de=terapeutas" if de == "terapeutas" else "",
                               f"ferias={aviso}" if aviso else "") if p]
@@ -306,6 +308,13 @@ AVISOS_FERIAS = {
     "sem_janela": (True, "Férias aprovadas, mas o terapeuta não escreve há mais de 24h e não "
                          "há template de início de contato configurado. Avise à mão."),
     "erro": (True, "Férias aprovadas, mas o aviso ao terapeuta não saiu. Avise à mão."),
+    "avisado_recusa": (False, "Pedido recusado. A Sofia avisou o terapeuta e disse que a "
+                              "coordenação conversa com ele por aqui."),
+    "convite_recusa": (False, "Pedido recusado. O terapeuta não escreve há mais de 24h: a "
+                              "Sofia mandou o convite padrão e avisa assim que ele responder."),
+    "sem_janela_recusa": (True, "Pedido recusado, mas o terapeuta não escreve há mais de 24h e "
+                                "não há template de início de contato configurado. Avise à mão."),
+    "erro_recusa": (True, "Pedido recusado, mas o aviso ao terapeuta não saiu. Avise à mão."),
 }
 
 

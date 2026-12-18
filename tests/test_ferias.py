@@ -726,11 +726,17 @@ class TestAvisoDaAprovacao:
     async def test_recesso_e_recusa(self, sofia, hamilton, meta):
         pid = await self._pedido(sofia, janela=True, tipo="recesso")
         await _login(sofia)
-        await sofia.post(f"/painel/ferias/{pid}/parecer", data={"decisao": "recusar"})
-        assert meta == []  # recusa continua com a coordenação
+        resp = await sofia.post(f"/painel/ferias/{pid}/parecer", data={"decisao": "recusar"})
+        assert resp.headers["location"].endswith("&ferias=avisado_recusa")
+        recusa = _textos(meta)[0]
+        assert recusa == (f"Oi, Tácia. Seu pedido de recesso de {INICIO:%d/%m/%Y} a "
+                          f"{FIM:%d/%m/%Y} não foi aprovado. A coordenação vai conversar "
+                          "com você por aqui sobre isso.")
+        resp = await sofia.get(resp.headers["location"])
+        assert "A Sofia avisou o terapeuta" in resp.text
         await sofia.post(f"/painel/ferias/{pid}/parecer", data={"decisao": "aprovar"})
-        assert "Seu recesso de " in _textos(meta)[0]
-        assert "foi aprovado" in _textos(meta)[0]
+        assert "Seu recesso de " in _textos(meta)[1]
+        assert "foi aprovado pela coordenação" in _textos(meta)[1]
 
     @pytest.mark.asyncio
     async def test_janela_fechada_convida_e_entrega_quando_ele_responde(self, sofia, hamilton, meta):

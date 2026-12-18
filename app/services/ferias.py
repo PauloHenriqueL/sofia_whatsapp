@@ -16,8 +16,8 @@ Como se encaixa no resto:
   terapeuta pelo `terapeuta_id` que o Hamilton devolve ao reconhecer o telefone.
 - **O parecer é da coordenação, no painel** (card "Férias para dar parecer" da
   tela Hoje, e dentro da conversa do terapeuta). Desde 18/12 a aprovação é
-  avisada ao terapeuta pela Sofia (`avisar_aprovacao`); a recusa continua com a
-  coordenação, assumindo a conversa.
+  avisada ao terapeuta pela Sofia (`avisar_parecer`), e a recusa também: ela
+  diz que não foi aprovado e que a coordenação conversa com ele por aqui.
 - **As datas são as que o terapeuta escreveu** (Thainá, 30/11): a Sofia não
   calcula "duas semanas a partir do dia 10". O código confere que o dia de início
   e o de fim (ou o da volta) aparecem nas mensagens dele (`dias_escritos`).
@@ -533,10 +533,21 @@ async def decidir(
 # Aviso da aprovação ao terapeuta (Thainá, 18/12/2026)
 #
 # Até aqui marcar "Aprovar" não mandava nada (decisão de 30/11) e o terapeuta
-# ficava sem saber. Agora a Sofia avisa. Recusa continua com a coordenação, que
-# explica o motivo assumindo a conversa.
+# ficava sem saber. Agora a Sofia avisa os dois pareceres. Na recusa ela não dá
+# motivo: diz que a coordenação conversa com ele por aqui.
 
 CHAVE_AVISO_PENDENTE = "aviso_ferias_pendente"
+
+
+def texto_recusado(pedido: PedidoFerias) -> str:
+    primeiro = (str(pedido.terapeuta_nome or "").split() or [""])[0]
+    saudacao = f"Oi, {primeiro}." if primeiro else "Oi."
+    if (getattr(pedido, "tipo", None) or "ferias") == "recesso":
+        pedido_de = f"Seu pedido de recesso de {periodo(pedido)}"
+    else:
+        pedido_de = f"Seu pedido de férias de {periodo(pedido)}"
+    return (f"{saudacao} {pedido_de} não foi aprovado. A coordenação vai conversar com "
+            "você por aqui sobre isso.")
 
 
 def texto_aprovado(pedido: PedidoFerias) -> str:
@@ -549,7 +560,7 @@ def texto_aprovado(pedido: PedidoFerias) -> str:
     return f"{saudacao} {aprovado} Lembre de avisar seus pacientes com antecedência."
 
 
-async def avisar_aprovacao(db: AsyncSession, pedido: PedidoFerias) -> str:
+async def avisar_parecer(db: AsyncSession, pedido: PedidoFerias) -> str:
     """Manda o aviso ao terapeuta. Devolve: "avisado" (texto saiu), "convite"
     (janela fechada: saiu o template de início e o aviso espera a resposta dele),
     "sem_janela" (fechada e sem template) ou "erro"."""
@@ -558,7 +569,7 @@ async def avisar_aprovacao(db: AsyncSession, pedido: PedidoFerias) -> str:
     conversa = await db.get(Conversa, pedido.conversa_id)
     if conversa is None:
         return "erro"
-    texto = texto_aprovado(pedido)
+    texto = texto_aprovado(pedido) if pedido.status == APROVADO else texto_recusado(pedido)
     try:
         if inicio_contato.janela_aberta(await inicio_contato.janela_ate(db, conversa)):
             await conversation.enviar_texto_e_registrar(db, conversa, texto)

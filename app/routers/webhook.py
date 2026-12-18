@@ -973,7 +973,7 @@ async def _responder_a_terapeuta(session, conversa, mensagem: dict[str, Any]) ->
         session, conversa, (mensagem.get("text") or {}).get("body")
     ):
         return
-    # Aviso de férias aprovadas que esperava a janela abrir (ferias.avisar_aprovacao):
+    # Aviso do parecer de férias que esperava a janela abrir (ferias.avisar_parecer):
     # sai agora, e a resposta ao convite não vira turno de conversa.
     if await ferias.entregar_aviso_pendente(session, conversa):
         return
