@@ -147,6 +147,70 @@ TEMPLATES = [
             _botoes("Aceito", "Não aceito"),
         ],
     },
+    # Thainá, 18/12/2026: "mensalidade" e a orientação de supervisão.
+    {
+        "name": "encaminhamento_terapeuta_v3",
+        "language": "pt_BR",
+        "category": "UTILITY",
+        "components": [
+            {
+                "type": "BODY",
+                "text": (
+                    "Olá, {{1}}! Um paciente foi encaminhado para você no Hamilton.\n\n"
+                    "Nome: {{2}}\nNascimento: {{3}}\nContato: {{4}}\n1ª sessão: {{5}}\n\n"
+                    "Valor da mensalidade: R$ {{6}}\nForma de pagamento: {{7}}\n\n"
+                    "Faça supervisão com constância, seu paciente merece seu melhor! "
+                    "Confirme abaixo."
+                ),
+                "example": {"body_text": [[
+                    "Tácia", "Maria Clara Souza", "14/03/1992", "+55 31 98855-3344",
+                    "terça, 18/11, às 19h", "250,00", "PIX/Manual",
+                ]]},
+            },
+            RODAPE,
+            _botoes("Aceito", "Não aceito"),
+        ],
+    },
+    # Equipe da neuro: sem valor, sem forma de pagamento, sem supervisão.
+    {
+        "name": "encaminhamento_neuro",
+        "language": "pt_BR",
+        "category": "UTILITY",
+        "components": [
+            {
+                "type": "BODY",
+                "text": (
+                    "Olá, {{1}}! Um paciente foi encaminhado para você no Hamilton.\n\n"
+                    "Nome: {{2}}\nNascimento: {{3}}\nContato: {{4}}\n"
+                    "Encontro inicial: {{5}}\n\nConfirme abaixo."
+                ),
+                "example": {"body_text": [[
+                    "Amanda", "Maria Clara Souza", "14/03/1992", "+55 31 98855-3344",
+                    "terça, 18/11, às 19h",
+                ]]},
+            },
+            RODAPE,
+            _botoes("Aceito", "Não aceito"),
+        ],
+    },
+    # Paciente da neuro: "encontro inicial", sem a palavra terapia.
+    {
+        "name": "proposta_encontro_neuro",
+        "language": "pt_BR",
+        "category": "UTILITY",
+        "components": [
+            {
+                "type": "BODY",
+                "text": (
+                    "Olá, {{1}}! Seu encontro inicial com {{2}} foi marcado para {{3}}.\n\n"
+                    "Funciona para você?"
+                ),
+                "example": {"body_text": [["Maria", "Amanda Souza", "terça, 18/11, às 19h"]]},
+            },
+            {"type": "FOOTER", "text": "Mensagem automática da Allos"},
+            _botoes("Pode ser", "Prefiro outro horário"),
+        ],
+    },
     {
         "name": "agenda_do_dia_terapeuta_v3",
         "language": "pt_BR",

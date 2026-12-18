@@ -114,9 +114,23 @@ TEXTO_AGRADECIMENTO = (
 )
 
 
-def texto_paciente_confirmado(terapeuta: str, quando: str, parceria: bool = False) -> str:
+TEXTO_NEURO_CONFIRMADO = (
+    "Tudo certo! {profissional} confirmou o seu encontro inicial, {quando}. "
+    "Antes disso, {primeiro_nome} vai te chamar aqui no WhatsApp em até "
+    f"{PRAZO_CONTATO_TERAPEUTA} para se apresentar e confirmar o encontro."
+)
+
+
+def texto_paciente_confirmado(
+    terapeuta: str, quando: str, parceria: bool = False, neuro: bool = False
+) -> str:
     nome = (terapeuta or "").strip()
     primeiro = nome.split()[0] if nome else "quem vai te atender"
+    if neuro:
+        # Equipe da neuro: sem "sessão", sem mensalidade (18/12/2026).
+        confirmado = TEXTO_NEURO_CONFIRMADO.format(
+            profissional=nome or "Quem vai te atender", quando=quando, primeiro_nome=primeiro)
+        return "\n\n".join([confirmado, TEXTO_AGRADECIMENTO])
     depois = TEXTO_DEPOIS_DA_SESSAO.format(
         primeiro_nome=primeiro if nome else "o mesmo terapeuta")
     if not parceria:
@@ -276,6 +290,7 @@ def texto_da_proposta(
     aproximado: bool = False,
     reescolha: bool = False,
     recado: str = "",
+    neuro: bool = False,
 ) -> str:
     """O texto da proposta. Com `saudacao`, é o do template
     `proposta_horario_paciente` (o corpo mora na Meta; aqui é só para o painel
@@ -283,6 +298,8 @@ def texto_da_proposta(
     meio da conversa. Com duas, `opcao` numera. `aproximado` (só sem saudação)
     diz que é o horário mais próximo do pedido e convida a mandar outros."""
     nome, terapeuta, quando = (list(variaveis) + ["", "", ""])[:3]
+    if neuro:
+        return _texto_neuro(nome, terapeuta, quando, opcao, saudacao, aproximado, recado)
     if saudacao:
         abertura = (f"[Opção {opcao} de 2]\n" if opcao else "") + f"Olá, {nome}! Encontramos"
         return (
@@ -306,6 +323,29 @@ def texto_da_proposta(
         partes.append(f"{PERGUNTA_PROPOSTA} {CONVITE_OUTROS_HORARIOS}")
     else:
         partes.append(PERGUNTA_PROPOSTA)
+    return "\n\n".join(partes)
+
+
+# Equipe da neuro (Thainá, 18/12/2026): "encontro inicial", sem a palavra
+# terapia. O Hamilton marca a mensagem com `neuro` e manda o template
+# `proposta_encontro_neuro`; aqui é o mesmo texto, para a conversa aberta.
+PERGUNTA_NEURO = "Funciona para você?"
+
+
+def _texto_neuro(nome, profissional, quando, opcao, saudacao, aproximado, recado) -> str:
+    frase = f"Seu encontro inicial com {profissional} foi marcado para {quando}."
+    if opcao:
+        frase = f"Opção {opcao} de 2: {frase[0].lower()}{frase[1:]}"
+    if saudacao:
+        return f"Olá, {nome}! {frase}\n\n{PERGUNTA_NEURO}"
+    partes = [frase]
+    if recado:
+        partes.append(recado)
+    if aproximado:
+        partes.append(AVISO_APROXIMADO)
+        partes.append(f"{PERGUNTA_NEURO} {CONVITE_OUTROS_HORARIOS}")
+    else:
+        partes.append(PERGUNTA_NEURO)
     return "\n\n".join(partes)
 
 
@@ -344,7 +384,7 @@ async def _enviar_proposta(
     if janela_aberta:
         texto = texto_da_proposta(
             mensagem["variaveis"], opcao, saudacao=False, aproximado=aproximado,
-            reescolha=reescolha, recado=recado)
+            reescolha=reescolha, recado=recado, neuro=bool(mensagem.get("neuro")))
         botoes = list(zip(mensagem.get("botoes") or [], ROTULOS_PROPOSTA))
         if len(botoes) == len(ROTULOS_PROPOSTA):
             try:
@@ -354,7 +394,8 @@ async def _enviar_proposta(
                 logger.warning("Proposta com botões não saiu (%s); vai pelo template", exc)
     resposta = await whatsapp_client.enviar_template(
         numero, mensagem["template"], mensagem["variaveis"], botoes=mensagem["botoes"])
-    return resposta, texto_da_proposta(mensagem["variaveis"], opcao), "template"
+    return resposta, texto_da_proposta(
+        mensagem["variaveis"], opcao, neuro=bool(mensagem.get("neuro"))), "template"
 
 
 async def conversa_do_paciente(db: AsyncSession, paciente: dict) -> Conversa | None:
@@ -1017,7 +1058,8 @@ async def _avisar_paciente_confirmado(enc: dict) -> None:
     """Conta ao paciente que deu certo. Texto livre: costuma estar dentro da
     janela aberta pelo toque dele em "Pode ser"; se não estiver, a Meta recusa
     e fica no log (o terapeuta vai procurá-lo de qualquer jeito)."""
-    variaveis = ((enc.get("mensagens") or {}).get("paciente") or {}).get("variaveis") or []
+    msg_paciente = (enc.get("mensagens") or {}).get("paciente") or {}
+    variaveis = msg_paciente.get("variaveis") or []
     if len(variaveis) < 3:
         return
     async with async_session() as db:
@@ -1030,7 +1072,9 @@ async def _avisar_paciente_confirmado(enc: dict) -> None:
 
         sem_pagamento.guardar_terapeuta(conversa, enc.get("terapeuta"))
         await db.commit()
-        texto = texto_paciente_confirmado(variaveis[1], variaveis[2], _e_parceria(enc, conversa))
+        texto = texto_paciente_confirmado(
+            variaveis[1], variaveis[2], _e_parceria(enc, conversa),
+            neuro=bool(msg_paciente.get("neuro")))
         try:
             resposta = await whatsapp_client.enviar_texto(conversa.numero_whatsapp, texto)
         except whatsapp_client.WhatsAppError as exc:

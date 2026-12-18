@@ -636,7 +636,12 @@ async def _validar_captacao(argumentos: dict) -> dict:
             argumentos.pop("captacao_id", None)
         argumentos["is_parceria"] = False
     else:
-        argumentos["is_parceria"] = captacao.e_parceria(escolhida)
+        # Associado da Allos não paga (Thainá, 18/12/2026): segue o caminho da
+        # parceria (sem cobrança e com valor zero no Hamilton).
+        argumentos["is_parceria"] = (
+            captacao.e_parceria(escolhida) or captacao.e_associado(escolhida))
+        if captacao.e_associado(escolhida):
+            argumentos["associado_allos"] = True
         # Preço fechado da origem (ex.: Rede Cidadã, R$ 200), quando houver. Vem
         # do Hamilton pelo mesmo caminho da parceria, e pelo mesmo motivo: valor
         # é dado de cadastro, não palavra do modelo.

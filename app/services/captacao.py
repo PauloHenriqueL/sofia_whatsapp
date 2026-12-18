@@ -141,6 +141,13 @@ def e_parceria(captacao: dict | None) -> bool:
     return bool(captacao and captacao.get("is_parceria"))
 
 
+def e_associado(captacao: dict | None) -> bool:
+    """Origem "Associado da ALLOS" (Thainá, 18/12/2026): quem é associado da
+    Allos é atendido sem mensalidade. Pelo nome, porque a captação existe no
+    Hamilton sem a marca de parceria."""
+    return bool(captacao and "associado" in str(captacao.get("nome") or "").lower())
+
+
 def parcerias(captacoes: list[dict]) -> list[dict]:
     return [c for c in captacoes if e_parceria(c)]
 
@@ -160,7 +167,9 @@ def linhas_para_prompt(captacoes: list[dict]) -> str:
     linhas = []
     for c in captacoes:
         marca = " [PARCERIA/CONVÊNIO]" if e_parceria(c) else ""
-        valor = None if e_parceria(c) else valor_da_origem(c)
+        if e_associado(c):
+            marca = " [ASSOCIADO DA ALLOS: NÃO PAGA]"
+        valor = None if (e_parceria(c) or e_associado(c)) else valor_da_origem(c)
         if valor:
             reais = f"{float(valor):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
             marca += f" [MENSALIDADE R$ {reais}]"
