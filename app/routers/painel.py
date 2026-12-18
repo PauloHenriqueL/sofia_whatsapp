@@ -227,6 +227,7 @@ async def pagina_hoje(
     recado: str = "",
     aviso: str = "",
     feito: str = "",
+    ferias: str = "",
 ):
     """A home do painel: o que precisa de uma pessoa, num lugar só.
 
@@ -247,6 +248,7 @@ async def pagina_hoje(
             "ferias_pendentes": await ferias_service.pendentes(db),
             "sem_pagamento": await sem_pagamento_service.pendentes(db),
             "ferias_feito": feito,
+            "ferias_aviso": _aviso_ferias(ferias),
             "proposta_enviada": proposta,
             "so_terapeuta_enviado": so_terapeuta,
             "sem_pagamento_feito": sem_pagamento,
@@ -280,13 +282,38 @@ async def parecer_ferias(
     pedido = await ferias_service.decidir(db, pedido_id, decisao == "aprovar", usuario)
     if pedido is None:
         raise HTTPException(status_code=404, detail="Pedido não encontrado")
+    # Aprovação: a Sofia avisa o terapeuta (Thainá, 18/12/2026).
+    aviso = ""
+    if decisao == "aprovar" and getattr(pedido, "mudou_agora", True):
+        aviso = await ferias_service.avisar_aprovacao(db, pedido)
     if origem == "conversa":
-        sufixo = "?de=terapeutas" if de == "terapeutas" else ""
+        params = [p for p in ("de=terapeutas" if de == "terapeutas" else "",
+                              f"ferias={aviso}" if aviso else "") if p]
+        sufixo = f"?{'&'.join(params)}" if params else ""
         return RedirectResponse(
             f"/painel/conversas/{pedido.conversa_id}/{sufixo}", status_code=303
         )
     feito = "ferias_aprovadas" if decisao == "aprovar" else "ferias_recusadas"
-    return RedirectResponse(f"/painel/?feito={feito}", status_code=303)
+    extra = f"&ferias={aviso}" if aviso else ""
+    return RedirectResponse(f"/painel/?feito={feito}{extra}", status_code=303)
+
+
+# O que aconteceu com o aviso de férias aprovadas ao terapeuta.
+AVISOS_FERIAS = {
+    "avisado": (False, "Férias aprovadas. A Sofia avisou o terapeuta."),
+    "convite": (False, "Férias aprovadas. O terapeuta não escreve há mais de 24h: a Sofia "
+                       "mandou o convite padrão e manda o aviso assim que ele responder."),
+    "sem_janela": (True, "Férias aprovadas, mas o terapeuta não escreve há mais de 24h e não "
+                         "há template de início de contato configurado. Avise à mão."),
+    "erro": (True, "Férias aprovadas, mas o aviso ao terapeuta não saiu. Avise à mão."),
+}
+
+
+def _aviso_ferias(codigo: str) -> dict | None:
+    if codigo not in AVISOS_FERIAS:
+        return None
+    erro, texto = AVISOS_FERIAS[codigo]
+    return {"erro": erro, "texto": texto}
 
 
 # --- Encaminhamento assistido ----------------------------------------------
@@ -790,6 +817,7 @@ async def pagina_conversa(
     programada: str = "",
     encaminhar: str = "",
     faltam: str = "",
+    ferias: str = "",
     db: AsyncSession = Depends(get_db),
 ):
     """`pagamento=invalido` é o aviso de referência Stripe rejeitada (redirect).
@@ -848,6 +876,7 @@ async def pagina_conversa(
             "convites": inicio_contato.convites_disponiveis(),
             "contato_aviso": AVISOS_CONTATO.get(contato_msg),
             "encaminhar_aviso": _aviso_encaminhar(encaminhar, faltam),
+            "ferias_aviso": _aviso_ferias(ferias),
             "programadas": [
                 _programada_na_tela(p)
                 for p in await programadas.da_conversa(db, conversa)

@@ -541,16 +541,17 @@ class TestPainel:
 
             resp = await sofia.post(f"/painel/ferias/{pid}/parecer", data={"decisao": "aprovar"})
             assert resp.status_code == 303
-            assert resp.headers["location"] == "/painel/?feito=ferias_aprovadas"
-            resp = await sofia.get("/painel/?feito=ferias_aprovadas")
+            # Ela não escreve há mais de 24h: sai o convite padrão (18/12/2026).
+            destino = "/painel/?feito=ferias_aprovadas&ferias=convite"
+            assert resp.headers["location"] == destino
+            resp = await sofia.get(destino)
             assert "Férias e recessos para dar parecer" not in resp.text
-            assert "Férias aprovadas no painel" in resp.text
+            assert "manda o aviso assim que ele responder" in resp.text
 
         [pedido] = await _pedidos(sofia)
         assert pedido.status == ferias.APROVADO
         assert pedido.decidido_por == settings.painel_user
-        # Marcar no painel não escreve ao terapeuta.
-        assert meta == []
+        assert len(_alertas(meta)) == 1 and _textos(meta) == []
 
     @pytest.mark.asyncio
     async def test_conversa_deixa_dar_o_parecer_e_mostra_quem_deu(self, sofia, hamilton, meta):
@@ -572,13 +573,12 @@ class TestPainel:
             data={"decisao": "aprovar", "origem": "conversa", "de": "terapeutas"},
         )
         assert resp.status_code == 303
-        assert resp.headers["location"] == tela + "?de=terapeutas"
+        assert resp.headers["location"] == tela + "?de=terapeutas&ferias=convite"
 
         resp = await sofia.get(tela)
         assert ">Aprovado</span>" in resp.text
         assert f"por {settings.painel_user} em " in resp.text
         assert "/parecer" not in resp.text  # decidido: os botões saem
-        assert meta == []
 
     @pytest.mark.asyncio
     async def test_conversa_mostra_recusado_e_esconde_ferias_que_ja_acabaram(
@@ -689,3 +689,59 @@ class TestRecesso:
              "conversou_supervisor": True, "conversou_pacientes": True},
             dia=date(2026, 11, 30))
         assert campos["tipo"] == "ferias"
+
+
+class TestAvisoDaAprovacao:
+    """Thainá, 18/12/2026: aprovar no painel não avisava o terapeuta."""
+
+    async def _pedido(self, sofia, janela: bool, **campos) -> int:
+        from app.models import Mensagem
+
+        cid = await _nova(sofia, TACIA, eh_terapeuta=True)
+        async with sofia.banco() as s:
+            if janela:
+                s.add(Mensagem(conversa_id=cid, direcao="recebida", origem="paciente", texto="Quero pedir férias"))
+            pedido = PedidoFerias(
+                conversa_id=cid, terapeuta_id=7, terapeuta_nome="Tácia Hellen",
+                data_inicio=INICIO, data_fim=FIM, conversou_supervisor=True,
+                conversou_pacientes=True, status=ferias.PENDENTE, **campos)
+            s.add(pedido)
+            await s.commit()
+            return pedido.id
+
+    @pytest.mark.asyncio
+    async def test_janela_aberta_avisa_na_hora_e_uma_vez(self, sofia, hamilton, meta):
+        pid = await self._pedido(sofia, janela=True)
+        await _login(sofia)
+        resp = await sofia.post(f"/painel/ferias/{pid}/parecer",
+                                data={"decisao": "aprovar", "origem": "conversa"})
+        assert resp.headers["location"].endswith("?ferias=avisado")
+        [texto] = _textos(meta)
+        assert texto.startswith("Oi, Tácia! Suas férias de ")
+        assert "foram aprovadas" in texto
+        await sofia.post(f"/painel/ferias/{pid}/parecer", data={"decisao": "aprovar"})
+        assert len(_textos(meta)) == 1  # segundo clique não avisa de novo
+
+    @pytest.mark.asyncio
+    async def test_recesso_e_recusa(self, sofia, hamilton, meta):
+        pid = await self._pedido(sofia, janela=True, tipo="recesso")
+        await _login(sofia)
+        await sofia.post(f"/painel/ferias/{pid}/parecer", data={"decisao": "recusar"})
+        assert meta == []  # recusa continua com a coordenação
+        await sofia.post(f"/painel/ferias/{pid}/parecer", data={"decisao": "aprovar"})
+        assert "Seu recesso de " in _textos(meta)[0]
+        assert "foi aprovado" in _textos(meta)[0]
+
+    @pytest.mark.asyncio
+    async def test_janela_fechada_convida_e_entrega_quando_ele_responde(self, sofia, hamilton, meta):
+        pid = await self._pedido(sofia, janela=False)
+        await _login(sofia)
+        await sofia.post(f"/painel/ferias/{pid}/parecer", data={"decisao": "aprovar"})
+        assert len(_alertas(meta)) == 1 and _textos(meta) == []
+        modelo = ModeloDeTerapeuta(_fala("não deveria falar"))
+        with patch.object(llm_client, "get_llm_client", return_value=modelo):
+            await _texto_de(sofia, TACIA, "Oi", "wamid.oi")
+            await _texto_de(sofia, TACIA, "Obrigada!", "wamid.obg")
+        textos = _textos(meta)
+        assert "foram aprovadas" in textos[0]
+        assert sum("foram aprovadas" in t for t in textos) == 1

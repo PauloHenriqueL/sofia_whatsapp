@@ -32,11 +32,16 @@
     <span>Marcado como resolvido. A conversa continua em Conversas, com todo o histórico.</span>
   </div>
   {% endif %}
-  {% if ferias_feito in ('ferias_aprovadas', 'ferias_recusadas') %}
+  {% if ferias_aviso %}
+  <div class="aviso {{ 'aviso--erro' if ferias_aviso.erro else 'aviso--ok' }}" role="status">
+    <i class="bi {{ 'bi-exclamation-triangle' if ferias_aviso.erro else 'bi-check2-circle' }}"></i>
+    {{ ferias_aviso.texto }}
+  </div>
+  {% elif ferias_feito in ('ferias_aprovadas', 'ferias_recusadas') %}
   <div class="aviso">
     <i class="bi bi-check2-circle"></i>
     Férias {{ 'aprovadas' if ferias_feito == 'ferias_aprovadas' else 'recusadas' }} no painel.
-    A Sofia não avisa o terapeuta: abra a conversa dele para dar a resposta.
+    {% if ferias_feito == 'ferias_recusadas' %}A Sofia não avisa a recusa: abra a conversa do terapeuta para dar a resposta.{% endif %}
   </div>
   {% endif %}
   {% if proposta_enviada %}

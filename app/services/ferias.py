@@ -15,9 +15,9 @@ Como se encaixa no resto:
 - **O pedido mora na Sofia, não no Hamilton** (tabela `pedido_ferias`). Liga ao
   terapeuta pelo `terapeuta_id` que o Hamilton devolve ao reconhecer o telefone.
 - **O parecer é da coordenação, no painel** (card "Férias para dar parecer" da
-  tela Hoje, e dentro da conversa do terapeuta). Marcar aprovado/recusado não
-  manda nada ao terapeuta: quem escreve a ele é a coordenação, assumindo a
-  conversa (decisão da Thainá, 30/11).
+  tela Hoje, e dentro da conversa do terapeuta). Desde 18/12 a aprovação é
+  avisada ao terapeuta pela Sofia (`avisar_aprovacao`); a recusa continua com a
+  coordenação, assumindo a conversa.
 - **As datas são as que o terapeuta escreveu** (Thainá, 30/11): a Sofia não
   calcula "duas semanas a partir do dia 10". O código confere que o dia de início
   e o de fim (ou o da volta) aparecem nas mensagens dele (`dias_escritos`).
@@ -519,11 +519,78 @@ async def decidir(
     pedido = await db.get(PedidoFerias, pedido_id)
     if pedido is None:
         return None
-    pedido.status = APROVADO if aprovado else RECUSADO
+    novo = APROVADO if aprovado else RECUSADO
+    # Só na mudança: um segundo clique em "Aprovar" não avisa o terapeuta de novo.
+    pedido.mudou_agora = pedido.status != novo
+    pedido.status = novo
     pedido.decidido_em = datetime.now(timezone.utc)
     pedido.decidido_por = (usuario or "")[:50] or None
     await db.commit()
     return pedido
+
+
+# --------------------------------------------------------------------------- #
+# Aviso da aprovação ao terapeuta (Thainá, 18/12/2026)
+#
+# Até aqui marcar "Aprovar" não mandava nada (decisão de 30/11) e o terapeuta
+# ficava sem saber. Agora a Sofia avisa. Recusa continua com a coordenação, que
+# explica o motivo assumindo a conversa.
+
+CHAVE_AVISO_PENDENTE = "aviso_ferias_pendente"
+
+
+def texto_aprovado(pedido: PedidoFerias) -> str:
+    primeiro = (str(pedido.terapeuta_nome or "").split() or [""])[0]
+    saudacao = f"Oi, {primeiro}!" if primeiro else "Oi!"
+    if (getattr(pedido, "tipo", None) or "ferias") == "recesso":
+        aprovado = f"Seu recesso de {periodo(pedido)} foi aprovado pela coordenação."
+    else:
+        aprovado = f"Suas férias de {periodo(pedido)} foram aprovadas pela coordenação."
+    return f"{saudacao} {aprovado} Lembre de avisar seus pacientes com antecedência."
+
+
+async def avisar_aprovacao(db: AsyncSession, pedido: PedidoFerias) -> str:
+    """Manda o aviso ao terapeuta. Devolve: "avisado" (texto saiu), "convite"
+    (janela fechada: saiu o template de início e o aviso espera a resposta dele),
+    "sem_janela" (fechada e sem template) ou "erro"."""
+    from app.services import inicio_contato, whatsapp_client
+
+    conversa = await db.get(Conversa, pedido.conversa_id)
+    if conversa is None:
+        return "erro"
+    texto = texto_aprovado(pedido)
+    try:
+        if inicio_contato.janela_aberta(await inicio_contato.janela_ate(db, conversa)):
+            await conversation.enviar_texto_e_registrar(db, conversa, texto)
+            return "avisado"
+        convites = inicio_contato.convites_disponiveis()
+        if not convites:
+            return "sem_janela"
+        convite = convites[0]
+        nome = (str(pedido.terapeuta_nome or "").split() or ["tudo bem"])[0]
+        resposta = await whatsapp_client.enviar_template(
+            conversa.numero_whatsapp, convite.template, [nome] if convite.com_nome else None)
+        await conversation.registrar_mensagem_enviada(
+            db, conversa, texto=convite.texto_no_painel(nome), tipo="template",
+            whatsapp_message_id=whatsapp_client.id_da_resposta(resposta))
+    except whatsapp_client.WhatsAppError as exc:
+        logger.error("Aviso de férias aprovadas (pedido %s) não saiu: %s", pedido.id, exc)
+        return "erro"
+    conversa.dados_coletados = {**(conversa.dados_coletados or {}), CHAVE_AVISO_PENDENTE: texto}
+    await db.commit()
+    return "convite"
+
+
+async def entregar_aviso_pendente(db: AsyncSession, conversa: Conversa) -> bool:
+    """O terapeuta respondeu ao convite: a janela abriu e o aviso sai. Uma vez só."""
+    texto = (conversa.dados_coletados or {}).get(CHAVE_AVISO_PENDENTE)
+    if not texto:
+        return False
+    conversa.dados_coletados = {
+        k: v for k, v in (conversa.dados_coletados or {}).items() if k != CHAVE_AVISO_PENDENTE}
+    await db.commit()
+    await conversation.enviar_texto_e_registrar(db, conversa, texto)
+    return True
 
 
 async def por_terapeuta(db: AsyncSession, ids: list[int], dia: date | None = None) -> dict[int, list[dict]]:

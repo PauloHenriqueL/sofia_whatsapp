@@ -90,6 +90,12 @@
     </div>
   </div>
 
+  {% if ferias_aviso %}
+    <div class="aviso {{ 'aviso--erro' if ferias_aviso.erro else 'aviso--ok' }}" style="margin-top:14px" role="status">
+      <i class="bi {{ 'bi-exclamation-triangle' if ferias_aviso.erro else 'bi-check2-circle' }}"></i>
+      {{ ferias_aviso.texto }}
+    </div>
+  {% endif %}
   {% if encaminhar_aviso %}
     <div class="aviso {{ 'aviso--erro' if encaminhar_aviso.erro else 'aviso--ok' }}" style="margin-top:14px" role="status">
       <i class="bi {{ 'bi-exclamation-triangle' if encaminhar_aviso.erro else 'bi-check2-circle' }}"></i>
