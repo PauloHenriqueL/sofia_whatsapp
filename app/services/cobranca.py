@@ -91,6 +91,7 @@ STATUS_LABELS = {
     "cartao": "Escolheu cartão",
     "pix": "Escolheu Pix, aguardando comprovante",
     "comprovante": "Comprovante recebido",
+    "pix_confirmado": "Pix conferido pela coordenação",
     "indefinido": "Ficou de pensar",
     "escalada": "Escalou pra Thainá",
     "sem_resposta": "Não respondeu à cobrança",

@@ -21,6 +21,7 @@ from app.services import (
 )
 from app.services import encaminhamento as encaminhamento_service
 from app.services import ferias as ferias_service
+from app.services import pix_confirmado as pix_service
 from app.services import sem_pagamento as sem_pagamento_service
 from app.services import hoje as hoje_service
 from app.services import (
@@ -827,6 +828,7 @@ async def pagina_conversa(
     encaminhar: str = "",
     faltam: str = "",
     ferias: str = "",
+    pix: str = "",
     db: AsyncSession = Depends(get_db),
 ):
     """`pagamento=invalido` é o aviso de referência Stripe rejeitada (redirect).
@@ -886,6 +888,8 @@ async def pagina_conversa(
             "contato_aviso": AVISOS_CONTATO.get(contato_msg),
             "encaminhar_aviso": _aviso_encaminhar(encaminhar, faltam),
             "ferias_aviso": _aviso_ferias(ferias),
+            "pix": pix_service.para_tela(conversa),
+            "pix_aviso": pix_service.AVISOS.get(pix),
             "programadas": [
                 _programada_na_tela(p)
                 for p in await programadas.da_conversa(db, conversa)
@@ -1346,6 +1350,24 @@ async def avisar_sem_pagamento(conversa_id: int, db: AsyncSession = Depends(get_
         raise HTTPException(status_code=404, detail="Conversa não encontrada")
     codigo = await sem_pagamento_service.avisar_terapeuta(db, conversa)
     return RedirectResponse(f"/painel/?sem_pagamento={codigo}", status_code=303)
+
+
+@router.post("/conversas/{conversa_id}/confirmar-pix")
+async def confirmar_pix(
+    request: Request,
+    conversa_id: int,
+    valor: str = Form(""),
+    db: AsyncSession = Depends(get_db),
+):
+    """A coordenação conferiu o comprovante: a Sofia avisa o terapeuta (22/12/2026)."""
+    conversa = await painel.obter_conversa(db, conversa_id)
+    if conversa is None:
+        raise HTTPException(status_code=404, detail="Conversa não encontrada")
+    if pix_service.para_tela(conversa) is None:
+        raise HTTPException(status_code=400, detail="Esta conversa não tem mensalidade a confirmar")
+    usuario = request.session.get("usuario") or "equipe"
+    codigo = await pix_service.confirmar(db, conversa, valor, usuario)
+    return RedirectResponse(f"/painel/conversas/{conversa_id}/?pix={codigo}", status_code=303)
 
 
 @router.post("/conversas/{conversa_id}/encaminhar")

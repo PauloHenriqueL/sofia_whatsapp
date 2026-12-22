@@ -35,6 +35,7 @@ from app.services import (
     reconhecimento,
     revisao,
     saida,
+    pix_confirmado,
     sem_pagamento,
     serializacao,
     status_entrega,
@@ -980,7 +981,10 @@ async def _responder_a_terapeuta(session, conversa, mensagem: dict[str, Any]) ->
         return
     # Aviso do parecer de férias que esperava a janela abrir (ferias.avisar_parecer):
     # sai agora, e a resposta ao convite não vira turno de conversa.
-    if await ferias.entregar_aviso_pendente(session, conversa):
+    # O mesmo para os Pix confirmados (services/pix_confirmado.py). Os dois podem
+    # estar esperando a mesma resposta: saem juntos.
+    entregou = await ferias.entregar_aviso_pendente(session, conversa)
+    if await pix_confirmado.entregar_pendentes(session, conversa) or entregou:
         return
     if conversa.modo == "humano":
         return

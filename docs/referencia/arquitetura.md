@@ -877,7 +877,8 @@ A Sofia cobra a mensalidade sozinha depois da primeira sessão. Exige ler
   mas faz o checkout exibir **"avaliação gratuita"**, texto não customizável.
 - **Comprovante só no Pix** — no cartão o Stripe confirma sozinho. Anexo em cobrança
   marca `cobranca_status='comprovante'` e **escala pra Thainá**: a Sofia nunca confirma
-  vaga ao receber uma imagem que não leu.
+  vaga ao receber uma imagem que não leu. Quem confere confirma o valor na conversa, e a
+  Sofia avisa o terapeuta (`services/pix_confirmado.py`, 22/12/2026).
 - **Janela de 24h da Meta: convite, depois a cobrança** (Thainá, 30/11/2026). A primeira
   sessão acontece dias depois da última mensagem do paciente, então a janela quase sempre
   está fechada. Fechada, `iniciar` manda o template de início de contato (o mesmo do botão

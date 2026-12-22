@@ -192,6 +192,38 @@
      caixa pequena depois de cinco fichas. #}
   <div class="conversa-grade">
   <aside class="conversa-lado">
+  {# ── Pix conferido: a Sofia avisa o terapeuta (services/pix_confirmado.py) ── #}
+  {% if pix %}
+  <div class="card datas-card" id="pix" style="margin:14px 0; padding:16px 18px">
+    <h2 style="font-size:16px; margin:0 0 4px"><i class="bi bi-cash-coin"></i> Pagamento no Pix</h2>
+    <div class="muted" style="font-size:12.5px; margin-bottom:10px">Conferiu o comprovante? Confirme o valor e a Sofia avisa
+      {{ pix.terapeuta or 'o terapeuta' }} e pede para registrar no Hamilton.</div>
+    <form method="post" action="/painel/conversas/{{ conversa.id }}/confirmar-pix"
+          onsubmit="return confirm('Confirmar o Pix de R$ ' + this.valor.value + ' e avisar o terapeuta?')">
+      <label class="muted" for="pix-valor" style="font-size:12.5px">Valor pago (R$)</label>
+      <input class="input" id="pix-valor" name="valor" inputmode="decimal" autocomplete="off" required
+             value="{{ pix.valor }}" style="margin:4px 0 10px">
+      <button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-check2"></i> Confirmar e avisar terapeuta</button>
+    </form>
+    {% if pix_aviso %}
+      <div class="aviso {{ 'aviso--erro' if pix_aviso[0] else 'aviso--ok' }}" style="margin-top:12px" role="status">
+        <i class="bi {{ 'bi-exclamation-triangle' if pix_aviso[0] else 'bi-check2-circle' }}"></i>
+        {{ pix_aviso[1] }}
+      </div>
+    {% endif %}
+    {% if pix.historico %}
+    <dl class="datas" style="margin-top:12px">
+      {% for h in pix.historico %}
+      <div class="data-row">
+        <dt>{% if h.em %}{{ h.em | data }}{% endif %}</dt>
+        <dd>R$ {{ h.valor }} · {{ h.por }}
+          {% if h.aviso == 'sem_terapeuta' %}<span class="badge badge-escalado">avise à mão</span>{% endif %}</dd>
+      </div>
+      {% endfor %}
+    </dl>
+    {% endif %}
+  </div>
+  {% endif %}
   {# Terapeuta não tem triagem: os campos de paciente seriam todos "não informado". #}
   {% if not conversa.eh_terapeuta %}
   <div class="card datas-card" style="margin:14px 0; padding:16px 18px">
