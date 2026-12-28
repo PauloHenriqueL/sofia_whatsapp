@@ -482,6 +482,8 @@ async def _elegivel(db: AsyncSession, conversa: Conversa) -> bool:
         return False
     if pesquisa.em_pesquisa(conversa) or pesquisa.convite_pendente(conversa):
         return False  # a pesquisa encadeia a cobrança quando terminar
+    if await pesquisa.atendimentos_neuro(db, [conversa]):
+        return False  # a neuro não tem mensalidade
     try:
         status = await hamilton_client.get_hamilton_client().status_primeira_consulta(
             [conversa.paciente_hamilton_id]
@@ -575,6 +577,8 @@ async def _iniciar_pendentes(
         # (a pesquisa encadeia a cobrança quando termina).
         and not pesquisa.convite_pendente(c, agora)
     ]
+    neuro = await pesquisa.atendimentos_neuro(db, candidatas)
+    candidatas = [c for c in candidatas if c.id not in neuro]
     resumo = {"enviadas": 0, "convites": 0}
     if not candidatas:
         return resumo

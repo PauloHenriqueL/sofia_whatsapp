@@ -114,10 +114,12 @@ TEXTO_AGRADECIMENTO = (
 )
 
 
+# Neuro: é a conversa inicial, online e gratuita (Thainá, 28/12/2026).
 TEXTO_NEURO_CONFIRMADO = (
-    "Tudo certo! {profissional} confirmou o seu encontro inicial, {quando}. "
-    "Antes disso, {primeiro_nome} vai te chamar aqui no WhatsApp em até "
-    f"{PRAZO_CONTATO_TERAPEUTA} para se apresentar e confirmar o encontro."
+    "Tudo certo! {profissional} confirmou a sua conversa inicial sobre a avaliação "
+    "neuropsicológica: {quando}, online e gratuita. Antes disso, {primeiro_nome} vai te "
+    f"chamar aqui no WhatsApp em até {PRAZO_CONTATO_TERAPEUTA} para se apresentar e "
+    "combinar o acesso."
 )
 
 
@@ -145,6 +147,11 @@ TEXTO_TERAPEUTA_ACEITO = (
     "Obrigado! O atendimento de {paciente} já está registrado com você no Hamilton, "
     "com a primeira sessão na sua grade ({quando}). Chame {paciente} no WhatsApp em até "
     f"{PRAZO_CONTATO_TERAPEUTA} para se apresentar e confirmar a primeira sessão."
+)
+TEXTO_NEURO_ACEITO = (
+    "Obrigada! A conversa inicial com {paciente} está na sua agenda: {quando}. "
+    f"Chame {{paciente}} no WhatsApp em até {PRAZO_CONTATO_TERAPEUTA} para se apresentar "
+    "e enviar o link."
 )
 # Pede o motivo sem dizer que é opcional (Thainá, 03/12/2026): ajuda a acertar
 # os próximos encaminhamentos. Não responder não trava nada.
@@ -326,14 +333,15 @@ def texto_da_proposta(
     return "\n\n".join(partes)
 
 
-# Equipe da neuro (Thainá, 18/12/2026): "encontro inicial", sem a palavra
-# terapia. O Hamilton marca a mensagem com `neuro` e manda o template
-# `proposta_encontro_neuro`; aqui é o mesmo texto, para a conversa aberta.
+# Equipe da neuro (Thainá, 28/12/2026): "conversa inicial", online e gratuita,
+# sem a palavra terapia. O Hamilton marca a mensagem com `neuro` e manda o
+# template `proposta_conversa_neuro`; aqui é o mesmo texto, para a conversa aberta.
 PERGUNTA_NEURO = "Funciona para você?"
 
 
 def _texto_neuro(nome, profissional, quando, opcao, saudacao, aproximado, recado) -> str:
-    frase = f"Seu encontro inicial com {profissional} foi marcado para {quando}."
+    frase = (f"Sua conversa inicial sobre a avaliação neuropsicológica, com a psicóloga "
+             f"{profissional}, ficou reservada para {quando}. Ela é online e gratuita.")
     if opcao:
         frase = f"Opção {opcao} de 2: {frase[0].lower()}{frase[1:]}"
     if saudacao:
@@ -1068,13 +1076,17 @@ async def _avisar_paciente_confirmado(enc: dict) -> None:
             return
         # Quem é o terapeuta fica guardado aqui: o aviso de pagamento pendente
         # precisa dele, e o Hamilton não o informa à Sofia (03/12/2026).
-        from app.services import sem_pagamento
+        from app.services import pesquisa, sem_pagamento
 
         sem_pagamento.guardar_terapeuta(conversa, enc.get("terapeuta"))
+        # Neuro não recebe cobrança de mensalidade nem pesquisa de terapia. O
+        # False também conta: quem veio pela neuro e começou terapia é cobrado.
+        neuro = bool(msg_paciente.get("neuro"))
+        _marcar(conversa, pesquisa.CHAVE_ATENDIMENTO_NEURO, neuro)
         await db.commit()
         texto = texto_paciente_confirmado(
             variaveis[1], variaveis[2], _e_parceria(enc, conversa),
-            neuro=bool(msg_paciente.get("neuro")))
+            neuro=neuro)
         try:
             resposta = await whatsapp_client.enviar_texto(conversa.numero_whatsapp, texto)
         except whatsapp_client.WhatsAppError as exc:
@@ -1129,10 +1141,12 @@ async def tratar_botao_terapeuta(
         await _responder(TEXTO_ENCAMINHAMENTO_FECHADO)
         return
 
-    variaveis = ((enc.get("mensagens") or {}).get("paciente") or {}).get("variaveis") or ["", "", ""]
+    msg_paciente = (enc.get("mensagens") or {}).get("paciente") or {}
+    variaveis = msg_paciente.get("variaveis") or ["", "", ""]
     if aceitou:
+        texto_aceito = TEXTO_NEURO_ACEITO if msg_paciente.get("neuro") else TEXTO_TERAPEUTA_ACEITO
         await _responder(
-            TEXTO_TERAPEUTA_ACEITO.format(paciente=nome_paciente, quando=variaveis[2]),
+            texto_aceito.format(paciente=nome_paciente, quando=variaveis[2]),
             sigiloso=True)
         await _avisar_paciente_confirmado(enc)
         logger.info("Encaminhamento %s aceito pelo terapeuta; vínculo gravado no Hamilton", enc_id)

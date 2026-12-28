@@ -512,6 +512,29 @@ async def _e_neuro(db: AsyncSession, conversa: Conversa) -> bool:
     return achado.scalar_one_or_none() is not None
 
 
+# Gravada no aceite do encaminhamento: True se quem aceitou é da equipe da neuro,
+# False se é terapeuta. Sem ela (marcado à mão, por fora do painel), vale a
+# escalada `neuro_reuniao`.
+CHAVE_ATENDIMENTO_NEURO = "atendimento_neuro"
+
+
+async def atendimentos_neuro(db: AsyncSession, conversas: list[Conversa]) -> set[int]:
+    """Ids das conversas cujo atendimento é a avaliação neuropsicológica: não
+    recebem cobrança de mensalidade nem pesquisa de terapia (Thainá, 28/12/2026).
+
+    Não usa o texto livre de `_e_neuro` de propósito: "neurodivergente" num
+    pedido de terapia deixaria a mensalidade sem cobrança, em silêncio."""
+    marcas = {c.id: (c.dados_coletados or {}).get(CHAVE_ATENDIMENTO_NEURO) for c in conversas}
+    neuro = {cid for cid, marca in marcas.items() if marca}
+    sem_marca = [cid for cid, marca in marcas.items() if marca is None]
+    if sem_marca:
+        neuro.update((await db.execute(
+            select(Escalada.conversa_id).where(
+                Escalada.conversa_id.in_(sem_marca), Escalada.motivo == "neuro_reuniao")
+        )).scalars())
+    return neuro
+
+
 async def motivo_para_pular_entrada(db: AsyncSession, conversa: Conversa) -> str | None:
     """Por que NÃO pedir o ORS de entrada desta pessoa (ou `None` se pode pedir).
 
@@ -1069,8 +1092,10 @@ async def _pacientes_da_sofia(db: AsyncSession) -> list[int]:
     """
     conversas = (
         await db.execute(select(Conversa).where(Conversa.paciente_hamilton_id.is_not(None)))
-    ).scalars()
-    return [c.paciente_hamilton_id for c in conversas if cadastro.foi_cadastro_novo(c)]
+    ).scalars().all()
+    neuro = await atendimentos_neuro(db, conversas)
+    return [c.paciente_hamilton_id for c in conversas
+            if cadastro.foi_cadastro_novo(c) and c.id not in neuro]
 
 
 async def _descartar_entradas_obsoletas(pendentes: list[dict]) -> list[dict]:

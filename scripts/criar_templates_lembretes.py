@@ -173,16 +173,17 @@ TEMPLATES = [
     },
     # Equipe da neuro: sem valor, sem forma de pagamento, sem supervisão.
     {
-        "name": "encaminhamento_neuro",
+        "name": "encaminhamento_conversa_neuro",
         "language": "pt_BR",
         "category": "UTILITY",
         "components": [
             {
                 "type": "BODY",
                 "text": (
-                    "Olá, {{1}}! Um paciente foi encaminhado para você no Hamilton.\n\n"
+                    "Olá, {{1}}! Você tem uma conversa inicial de avaliação "
+                    "neuropsicológica para confirmar.\n\n"
                     "Nome: {{2}}\nNascimento: {{3}}\nContato: {{4}}\n"
-                    "Encontro inicial: {{5}}\n\nConfirme abaixo."
+                    "Conversa inicial (online e gratuita): {{5}}\n\nConfirme abaixo."
                 ),
                 "example": {"body_text": [[
                     "Amanda", "Maria Clara Souza", "14/03/1992", "+55 31 98855-3344",
@@ -193,16 +194,18 @@ TEMPLATES = [
             _botoes("Aceito", "Não aceito"),
         ],
     },
-    # Paciente da neuro: "encontro inicial", sem a palavra terapia.
+    # Paciente da neuro: "conversa inicial", online e gratuita, sem a palavra terapia.
     {
-        "name": "proposta_encontro_neuro",
+        "name": "proposta_conversa_neuro",
         "language": "pt_BR",
         "category": "UTILITY",
         "components": [
             {
                 "type": "BODY",
                 "text": (
-                    "Olá, {{1}}! Seu encontro inicial com {{2}} foi marcado para {{3}}.\n\n"
+                    "Olá, {{1}}! Sua conversa inicial sobre a avaliação neuropsicológica, "
+                    "com a psicóloga {{2}}, ficou reservada para {{3}}. "
+                    "Ela é online e gratuita.\n\n"
                     "Funciona para você?"
                 ),
                 "example": {"body_text": [["Maria", "Amanda Souza", "terça, 18/11, às 19h"]]},
